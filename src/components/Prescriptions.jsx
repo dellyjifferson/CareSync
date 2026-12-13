@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { usePopup } from '../context/popupContext.js'
 import {
   PRESCRIPTION_STATUSES,
   formatPrescriptionDate,
@@ -31,9 +32,11 @@ function matchesPrefixFields(fields, query) {
     return true
   }
 
-  const queryTokens = normalizedQuery.split(/\s+/).filter(Boolean)
+  const queryTokens = normalizedQuery.split(/[\s.,'’()/-]+/).filter(Boolean)
+  if (queryTokens.length === 0) return false
+
   const fieldWords = normalizedFields.flatMap((field) =>
-    field.split(/[\s.,'’/-]+/).filter((word) => word && word !== 'dr'),
+    field.split(/[\s.,'’()/-]+/).filter((word) => word && word !== 'dr'),
   )
 
   return queryTokens.every((token) =>
@@ -56,14 +59,13 @@ function Prescriptions({
   onDeletePrescription,
   formattedDate,
 }) {
+  const { notify, confirm } = usePopup()
   const [patientFilter, setPatientFilter] = useState('')
   const [selectedStatus, setSelectedStatus] = useState('all')
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingPrescription, setEditingPrescription] = useState(null)
   const [viewingPrescription, setViewingPrescription] = useState(null)
-  const [deletingPrescription, setDeletingPrescription] = useState(null)
   const [printingPrescription, setPrintingPrescription] = useState(null)
-  const [feedback, setFeedback] = useState('')
 
   const consultationsMap = useMemo(
     () => new Map(consultations.map((item) => [item.id, item])),
@@ -73,8 +75,15 @@ function Prescriptions({
   useEffect(() => {
     if (!printingPrescription) return undefined
 
+    const currentPrint = printingPrescription
     const handleAfterPrint = () => {
       setPrintingPrescription(null)
+      notify({
+        tone: 'info',
+        icon: 'imprimer',
+        title: 'Impression préparée',
+        message: `L’ordonnance ${currentPrint.id} (${currentPrint.medicament}) a été envoyée à l’impression.`,
+      })
     }
 
     window.addEventListener('afterprint', handleAfterPrint)
@@ -86,7 +95,7 @@ function Prescriptions({
       window.cancelAnimationFrame(frameId)
       window.removeEventListener('afterprint', handleAfterPrint)
     }
-  }, [printingPrescription])
+  }, [printingPrescription, notify])
 
   const stats = useMemo(() => {
     const activeCount = prescriptions.filter((item) => item.statut === 'Active').length
@@ -155,10 +164,6 @@ function Prescriptions({
     })
   }, [prescriptions, selectedStatus, normalizedPatientFilter, consultationsMap])
 
-  const showFeedback = (message) => {
-    setFeedback(message)
-  }
-
   const handleOpenCreate = () => {
     setEditingPrescription(null)
     setIsFormOpen(true)
@@ -177,23 +182,49 @@ function Prescriptions({
   const handleSave = (payload) => {
     if (editingPrescription) {
       onUpdatePrescription(editingPrescription.id, payload)
-      showFeedback(`Prescription ${editingPrescription.id} mise à jour avec succès.`)
+      notify({
+        tone: 'success',
+        title: 'Prescription mise à jour',
+        message: `${payload.medicament} (${editingPrescription.id}) a été enregistrée.`,
+      })
     } else {
       const created = onAddPrescription(payload)
-      showFeedback(`Prescription ${created.id} ajoutée avec succès.`)
+      notify({
+        tone: 'success',
+        title: 'Prescription enregistrée',
+        message: `${created.medicament} (${created.id}) a été ajoutée.`,
+      })
     }
     setIsFormOpen(false)
     setEditingPrescription(null)
   }
 
-  const handleConfirmDelete = () => {
-    if (!deletingPrescription) return
-    onDeletePrescription(deletingPrescription.id)
-    showFeedback(`Prescription ${deletingPrescription.id} supprimée.`)
-    if (viewingPrescription?.id === deletingPrescription.id) {
+  const handleRequestDelete = async (prescription) => {
+    const consultation = consultationsMap.get(prescription.consultationId)
+    const confirmed = await confirm({
+      eyebrow: 'CONFIRMATION DE SUPPRESSION',
+      title: 'Supprimer cette prescription ?',
+      message: `Cette action est irréversible. La prescription liée à la consultation ${prescription.consultationId} sera définitivement retirée.`,
+      details: `${prescription.id} · ${prescription.medicament}${
+        consultation?.patientName ? ` · ${consultation.patientName}` : ''
+      }`,
+      confirmLabel: 'Supprimer définitivement',
+      cancelLabel: 'Annuler',
+      tone: 'danger',
+      icon: 'supprimer',
+    })
+    if (!confirmed) return
+
+    onDeletePrescription(prescription.id)
+    if (viewingPrescription?.id === prescription.id) {
       setViewingPrescription(null)
     }
-    setDeletingPrescription(null)
+    notify({
+      tone: 'warning',
+      icon: 'supprimer',
+      title: 'Prescription supprimée',
+      message: `La prescription ${prescription.id} (${prescription.medicament}) a été supprimée.`,
+    })
   }
 
   const hasActiveFilters = Boolean(normalizedPatientFilter) || selectedStatus !== 'all'
@@ -219,25 +250,6 @@ function Prescriptions({
           Nouvelle prescription
         </button>
       </div>
-
-      {feedback && (
-        <div className="feedback-banner" role="status">
-          <div className="feedback-banner-content">
-            <span className="feedback-icon">
-              <Icon name="valider" size={15} />
-            </span>
-            <span>{feedback}</span>
-          </div>
-          <button
-            className="icon-button"
-            type="button"
-            aria-label="Fermer la notification"
-            onClick={() => setFeedback('')}
-          >
-            <Icon name="fermer" size={15} />
-          </button>
-        </div>
-      )}
 
       <section aria-labelledby="prescriptions-stats-title" className="overview-section">
         <div className="section-heading">
@@ -305,6 +317,13 @@ function Prescriptions({
                 onClick={() => {
                   setPatientFilter('')
                   setSelectedStatus('all')
+                  notify({
+                    tone: 'info',
+                    icon: 'filtre',
+                    title: 'Filtres réinitialisés',
+                    message: 'Toutes les prescriptions sont de nouveau affichées.',
+                    record: false,
+                  })
                 }}
               >
                 Réinitialiser
@@ -402,7 +421,7 @@ function Prescriptions({
                           type="button"
                           title="Supprimer la prescription"
                           aria-label={`Supprimer ${prescription.medicament}`}
-                          onClick={() => setDeletingPrescription(prescription)}
+                          onClick={() => handleRequestDelete(prescription)}
                         >
                           <Icon name="supprimer" size={15} />
                         </button>
@@ -454,60 +473,9 @@ function Prescriptions({
           consultation={consultationsMap.get(viewingPrescription.consultationId)}
           onPrint={handlePrint}
           onEdit={handleOpenEdit}
-          onDelete={(item) => {
-            setViewingPrescription(null)
-            setDeletingPrescription(item)
-          }}
+          onDelete={handleRequestDelete}
           onClose={() => setViewingPrescription(null)}
         />
-      )}
-
-      {deletingPrescription && (
-        <div
-          className="modal-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-prescription-title"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setDeletingPrescription(null)
-          }}
-        >
-          <div className="modal-card modal-card-compact">
-            <div className="modal-header">
-              <div>
-                <div className="eyebrow">CONFIRMATION DE SUPPRESSION</div>
-                <h2 id="delete-prescription-title">Supprimer cette prescription ?</h2>
-              </div>
-              <button
-                className="icon-button"
-                type="button"
-                aria-label="Fermer la confirmation"
-                onClick={() => setDeletingPrescription(null)}
-              >
-                <Icon name="fermer" size={18} />
-              </button>
-            </div>
-            <p className="confirm-text">
-              Vous êtes sur le point de supprimer la prescription{' '}
-              <strong>{deletingPrescription.id}</strong> ({deletingPrescription.medicament}) liée à
-              la consultation <strong>{deletingPrescription.consultationId}</strong>. Cette action
-              est irréversible.
-            </p>
-            <div className="modal-actions">
-              <button
-                className="btn btn-secondary"
-                type="button"
-                onClick={() => setDeletingPrescription(null)}
-              >
-                Annuler
-              </button>
-              <button className="btn btn-danger" type="button" onClick={handleConfirmDelete}>
-                <Icon name="supprimer" size={15} />
-                Supprimer définitivement
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       <PrescriptionPrintSheet

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePopup } from '../context/popupContext.js'
 import { PRESCRIPTION_STATUSES, getTodayIsoDate } from '../data/prescriptionsData.js'
 import Icon from './Icon.jsx'
 
@@ -27,36 +28,85 @@ function createInitialForm(prescription, consultations) {
 }
 
 function PrescriptionModal({ prescription, consultations, onSave, onClose }) {
+  const { notify, confirm, isConfirmOpen } = usePopup()
   const isEditing = Boolean(prescription)
-  const [form, setForm] = useState(() => createInitialForm(prescription, consultations))
+  const [initialForm] = useState(() => createInitialForm(prescription, consultations))
+  const [form, setForm] = useState(initialForm)
   const [errors, setErrors] = useState({})
 
-  const initialConsultation = consultations.find((item) => item.id === form.consultationId)
+  const initialConsultation = consultations.find((item) => item.id === initialForm.consultationId)
   const [patientQuery, setPatientQuery] = useState(
     initialConsultation
       ? `${initialConsultation.patientName} (${initialConsultation.id})`
       : '',
   )
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false)
+  const blurTimeoutRef = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      if (blurTimeoutRef.current) {
+        window.clearTimeout(blurTimeoutRef.current)
+      }
+    }
+  }, [])
+
+  const isDirty = Object.keys(initialForm).some(
+    (key) => String(form[key] ?? '') !== String(initialForm[key] ?? ''),
+  )
+
+  const handleRequestClose = useCallback(async () => {
+    if (isConfirmOpen) return
+    if (!isDirty) {
+      onClose()
+      return
+    }
+    const confirmed = await confirm({
+      eyebrow: 'MODIFICATIONS NON ENREGISTRÉES',
+      title: 'Quitter sans enregistrer ?',
+      message:
+        'Les informations saisies pour cette prescription ne seront pas conservées si vous fermez cette fenêtre.',
+      confirmLabel: 'Quitter sans enregistrer',
+      cancelLabel: 'Continuer la saisie',
+      tone: 'warning',
+      icon: 'alerte',
+    })
+    if (confirmed) {
+      onClose()
+    }
+  }, [isConfirmOpen, isDirty, confirm, onClose])
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !isConfirmOpen) {
+        if (isSuggestionsOpen) {
+          setIsSuggestionsOpen(false)
+          return
+        }
+        handleRequestClose()
+      }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  }, [handleRequestClose, isConfirmOpen, isSuggestionsOpen])
 
   const selectedConsultation = consultations.find((item) => item.id === form.consultationId)
 
   const matchingConsultations = useMemo(() => {
+    const selectedLabel = selectedConsultation
+      ? `${selectedConsultation.patientName} (${selectedConsultation.id})`
+      : ''
+    if (selectedConsultation && patientQuery === selectedLabel) {
+      return consultations.slice(0, 6)
+    }
+
     const query = patientQuery
       .trim()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .toLocaleLowerCase('fr')
     if (!query) return consultations.slice(0, 6)
-    const queryTokens = query.split(/\s+/).filter(Boolean)
+    const queryTokens = query.split(/[\s.,'’()/-]+/).filter(Boolean)
     return consultations
       .filter((item) => {
         const fields = [item.patientName, item.patientId, item.id].map((value) =>
@@ -68,13 +118,14 @@ function PrescriptionModal({ prescription, consultations, onSave, onClose }) {
         if (fields.some((field) => field.startsWith(query))) {
           return true
         }
-        const words = fields.flatMap((field) => field.split(/[\s-]+/).filter(Boolean))
+        if (queryTokens.length === 0) return false
+        const words = fields.flatMap((field) => field.split(/[\s.,'’()/-]+/).filter(Boolean))
         return queryTokens.every((token) =>
           words.some((word) => word.startsWith(token)),
         )
       })
       .slice(0, 6)
-  }, [consultations, patientQuery])
+  }, [consultations, patientQuery, selectedConsultation])
 
   const handleChange = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }))
@@ -120,6 +171,12 @@ function PrescriptionModal({ prescription, consultations, onSave, onClose }) {
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors)
+      notify({
+        tone: 'error',
+        title: 'Formulaire incomplet',
+        message: 'Veuillez corriger les champs signalés avant d’enregistrer.',
+        record: false,
+      })
       return
     }
 
@@ -141,7 +198,7 @@ function PrescriptionModal({ prescription, consultations, onSave, onClose }) {
       aria-modal="true"
       aria-labelledby="prescription-modal-title"
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (event.target === event.currentTarget) handleRequestClose()
       }}
     >
       <div className="modal-card">
@@ -158,7 +215,7 @@ function PrescriptionModal({ prescription, consultations, onSave, onClose }) {
             className="icon-button"
             type="button"
             aria-label="Fermer la fenêtre"
-            onClick={onClose}
+            onClick={handleRequestClose}
           >
             <Icon name="fermer" size={18} />
           </button>
@@ -175,9 +232,18 @@ function PrescriptionModal({ prescription, consultations, onSave, onClose }) {
                 autoComplete="off"
                 placeholder="Saisir le nom du patient, son ID ou le n° de consultation..."
                 value={patientQuery}
-                onFocus={() => setIsSuggestionsOpen(true)}
+                onFocus={() => {
+                  if (blurTimeoutRef.current) {
+                    window.clearTimeout(blurTimeoutRef.current)
+                    blurTimeoutRef.current = null
+                  }
+                  setIsSuggestionsOpen(true)
+                }}
                 onBlur={() => {
-                  window.setTimeout(() => setIsSuggestionsOpen(false), 150)
+                  blurTimeoutRef.current = window.setTimeout(() => {
+                    blurTimeoutRef.current = null
+                    setIsSuggestionsOpen(false)
+                  }, 150)
                 }}
                 onChange={(event) => handlePatientQueryChange(event.target.value)}
                 aria-invalid={Boolean(errors.consultationId)}
@@ -342,7 +408,7 @@ function PrescriptionModal({ prescription, consultations, onSave, onClose }) {
           </div>
 
           <div className="modal-actions">
-            <button className="btn btn-secondary" type="button" onClick={onClose}>
+            <button className="btn btn-secondary" type="button" onClick={handleRequestClose}>
               Annuler
             </button>
             <button className="btn btn-primary" type="submit">

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { usePopup } from '../context/popupContext.js'
 import { formatPrescriptionDate } from '../data/prescriptionsData.js'
 import Icon from './Icon.jsx'
 
@@ -9,13 +10,15 @@ function getStatusClass(statut) {
 }
 
 function PrescriptionDetailModal({ prescription, consultation, onPrint, onEdit, onDelete, onClose }) {
+  const { isConfirmOpen } = usePopup()
+
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !isConfirmOpen) onClose()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  }, [onClose, isConfirmOpen])
 
   return (
     <div

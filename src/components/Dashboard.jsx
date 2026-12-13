@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react'
+import { usePopup } from '../context/popupContext.js'
 import {
   CONSULTATIONS_DATA,
   generatePrescriptionId,
   loadPrescriptions,
   savePrescriptions,
 } from '../data/prescriptionsData.js'
+import { canAccess } from '../data/usersData.js'
 import Icon from './Icon.jsx'
 import MetricCard from './MetricCard.jsx'
 import Prescriptions from './Prescriptions.jsx'
 import RecentConsultations from './RecentConsultations.jsx'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
+import Users from './Users.jsx'
 
-function Dashboard() {
+function Dashboard({ currentUser, onLogout, users, onAddUser, onUpdateUser, onDeleteUser }) {
+  const { isConfirmOpen } = usePopup()
   const [activePage, setActivePage] = useState('overview')
   const [searchTerm, setSearchTerm] = useState('')
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
@@ -21,6 +25,19 @@ function Dashboard() {
   useEffect(() => {
     savePrescriptions(prescriptions)
   }, [prescriptions])
+
+  useEffect(() => {
+    if (!isSidebarOpen) return undefined
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !isConfirmOpen) {
+        setIsSidebarOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isSidebarOpen, isConfirmOpen])
+
+  const effectivePage = canAccess(currentUser, activePage) ? activePage : 'overview'
 
   const date = new Intl.DateTimeFormat('fr-FR', {
     weekday: 'long',
@@ -31,6 +48,7 @@ function Dashboard() {
   const formattedDate = date.charAt(0).toLocaleUpperCase('fr') + date.slice(1)
 
   const handleSelectPage = (pageKey) => {
+    if (!canAccess(currentUser, pageKey)) return
     setActivePage(pageKey)
     setSearchTerm('')
   }
@@ -77,8 +95,10 @@ function Dashboard() {
       note: 'ordonnances suivies',
       icon: 'prescriptions',
       tone: 'peach',
-      trend: 'Gérer',
-      onClick: () => handleSelectPage('prescriptions'),
+      trend: canAccess(currentUser, 'prescriptions') ? 'Gérer' : 'Accès restreint',
+      onClick: canAccess(currentUser, 'prescriptions')
+        ? () => handleSelectPage('prescriptions')
+        : undefined,
     },
     {
       label: 'Équipe médicale',
@@ -93,20 +113,34 @@ function Dashboard() {
   return (
     <div className="app-shell">
       <Sidebar
+        currentUser={currentUser}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
-        activePage={activePage}
+        activePage={effectivePage}
         onSelectPage={handleSelectPage}
       />
       <div className="main-column">
         <Topbar
+          currentUser={currentUser}
+          onLogout={onLogout}
           onMenuClick={() => setIsSidebarOpen((open) => !open)}
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
-          showSearch={activePage !== 'prescriptions'}
+          showSearch={effectivePage === 'overview'}
         />
         <main className="dashboard-content">
-          {activePage === 'prescriptions' ? (
+          {effectivePage === 'utilisateurs' && (
+            <Users
+              users={users}
+              currentUser={currentUser}
+              onAddUser={onAddUser}
+              onUpdateUser={onUpdateUser}
+              onDeleteUser={onDeleteUser}
+              formattedDate={formattedDate}
+            />
+          )}
+
+          {effectivePage === 'prescriptions' && (
             <Prescriptions
               prescriptions={prescriptions}
               consultations={CONSULTATIONS_DATA}
@@ -115,7 +149,9 @@ function Dashboard() {
               onDeletePrescription={handleDeletePrescription}
               formattedDate={formattedDate}
             />
-          ) : (
+          )}
+
+          {effectivePage === 'overview' && (
             <>
               <div className="page-heading">
                 <div>
@@ -124,7 +160,8 @@ function Dashboard() {
                     {formattedDate}
                   </div>
                   <h1>
-                    Bonjour, Jean <span className="heading-period">.</span>
+                    Bonjour, {currentUser.nom.trim().split(/\s+/)[0]}{' '}
+                    <span className="heading-period">.</span>
                   </h1>
                   <p className="page-subtitle">
                     Voici un aperçu de l’activité de votre établissement.
@@ -132,7 +169,7 @@ function Dashboard() {
                 </div>
                 <div className="demo-badge">
                   <span />
-                  Aperçu de démonstration
+                  Connecté · {currentUser.role}
                 </div>
               </div>
 
@@ -195,7 +232,7 @@ function Dashboard() {
 
           <footer className="dashboard-footer">
             <span>CareSync · Espace de gestion médicale</span>
-            <span>Maquette interactive — données locales, API non connectée</span>
+            <span>Données enregistrées localement · API non connectée</span>
           </footer>
         </main>
       </div>

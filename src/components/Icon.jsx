@@ -90,6 +90,12 @@ const paths = {
       <path d="M12 8v5M12 16h.01" />
     </>
   ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 8h.01" />
+    </>
+  ),
   filtre: <path d="M4 6h16M7 12h10M10 18h4" />,
   imprimer: (
     <>
@@ -98,6 +104,19 @@ const paths = {
       <rect x="6" y="14" width="12" height="8" rx="1" />
     </>
   ),
+  connexion: (
+    <>
+      <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+      <path d="m10 17 5-5-5-5M15 12H3" />
+    </>
+  ),
+  deconnexion: (
+    <>
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <path d="m16 17 5-5-5-5M21 12H9" />
+    </>
+  ),
+  comptes: <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />,
 }
 
 function Icon({ name, size = 20, strokeWidth = 1.8, ...props }) {

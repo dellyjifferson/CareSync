@@ -1,4 +1,5 @@
 import logo from '../assets/caresync.png'
+import { canAccess } from '../data/usersData.js'
 import Icon from './Icon.jsx'
 
 const navigation = [
@@ -7,9 +8,12 @@ const navigation = [
   { key: 'consultations', label: 'Consultations', icon: 'consultations', enabled: false },
   { key: 'prescriptions', label: 'Prescriptions', icon: 'prescriptions', enabled: true },
   { key: 'equipe', label: 'Équipe médicale', icon: 'equipe', enabled: false },
+  { key: 'utilisateurs', label: 'Utilisateurs', icon: 'comptes', enabled: true },
 ]
 
-function Sidebar({ isOpen, onClose, activePage = 'overview', onSelectPage }) {
+function Sidebar({ currentUser, isOpen, onClose, activePage = 'overview', onSelectPage }) {
+  const visibleNavigation = navigation.filter((item) => canAccess(currentUser, item.key))
+
   return (
     <>
       <button
@@ -28,7 +32,7 @@ function Sidebar({ isOpen, onClose, activePage = 'overview', onSelectPage }) {
 
         <div className="sidebar-section-label">MENU PRINCIPAL</div>
         <nav className="sidebar-nav" aria-label="Navigation principale">
-          {navigation.map((item) => {
+          {visibleNavigation.map((item) => {
             const isActive = item.key === activePage
             return (
               <button
@@ -37,7 +41,7 @@ function Sidebar({ isOpen, onClose, activePage = 'overview', onSelectPage }) {
                 key={item.key}
                 aria-current={isActive ? 'page' : undefined}
                 disabled={!item.enabled}
-                title={item.enabled ? undefined : 'Section en préparation'}
+                title={item.enabled ? item.label : 'Section en préparation'}
                 onClick={() => {
                   if (!item.enabled) return
                   onSelectPage?.(item.key)

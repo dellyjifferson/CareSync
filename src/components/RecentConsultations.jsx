@@ -43,12 +43,23 @@ const consultations = [
   },
 ]
 
+function normalizeText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('fr')
+}
+
+function getStatusClass(status) {
+  return `status-${normalizeText(status).replace(/\s+/g, '-')}`
+}
+
 function RecentConsultations({ searchTerm }) {
-  const normalizedSearch = searchTerm.trim().toLocaleLowerCase('fr')
+  const normalizedSearch = normalizeText(searchTerm).trim()
   const filteredConsultations = consultations.filter((consultation) =>
-    `${consultation.name} ${consultation.id} ${consultation.doctor} ${consultation.reason}`
-      .toLocaleLowerCase('fr')
-      .includes(normalizedSearch),
+    normalizeText(
+      `${consultation.name} ${consultation.id} ${consultation.doctor} ${consultation.reason}`,
+    ).includes(normalizedSearch),
   )
 
   return (
@@ -92,7 +103,7 @@ function RecentConsultations({ searchTerm }) {
                 <td>{consultation.reason}</td>
                 <td className="appointment-date">{consultation.date}</td>
                 <td>
-                  <span className={`status status-${consultation.status.toLocaleLowerCase('fr').replace(' ', '-')}`}>
+                  <span className={`status ${getStatusClass(consultation.status)}`}>
                     <span />
                     {consultation.status}
                   </span>
