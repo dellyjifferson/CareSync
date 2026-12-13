@@ -1,16 +1,59 @@
-# React + Vite
+# CareSync
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+CareSync est une application web de gestion médicale réalisée dans le cadre du projet final du cours React JS. Elle vise à offrir une interface claire pour consulter les informations liées aux patients, aux consultations et aux prescriptions.
 
-Currently, two official plugins are available:
+## Fonctionnalités actuelles
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Tableau de bord en français avec la date du jour et des indicateurs de suivi.
+- Aperçu des consultations récentes et des rendez-vous.
+- Recherche dans les consultations affichées, par nom de patient, identifiant, médecin ou motif.
+- Navigation adaptée aux écrans mobiles et aux ordinateurs.
+- Interface construite avec des composants React réutilisables et le logo CareSync.
 
-## React Compiler
+> **État du projet :** il s’agit actuellement d’une maquette visuelle. Les indicateurs et consultations affichés sont des données fictives. L’authentification, les opérations de gestion (création, modification et suppression) et la connexion à l’API ne sont pas encore implémentées.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Technologies
 
-## Expanding the ESLint configuration
+- React 19
+- Vite
+- JavaScript et CSS
+- API prévue : Node.js, Express et MySQL
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Démarrer l’interface
+
+Prérequis : Node.js et npm.
+
+```bash
+npm install
+npm run dev
+```
+
+Vite affiche l’adresse locale à ouvrir dans le navigateur, généralement [http://localhost:5173](http://localhost:5173).
+
+### Vérifications
+
+```bash
+npm run lint
+npm run build
+```
+
+Pour prévisualiser le build de production :
+
+```bash
+npm run preview
+```
+
+## API et base de données
+
+Le guide [`guide_utilisation_API.md`](./guide_utilisation_API.md) documente les endpoints de l’API de gestion hospitalière : utilisateurs et authentification, patients, consultations et prescriptions.
+
+L’API est prévue à l’adresse `http://localhost:3000/api`. Son démarrage nécessite le serveur backend, les dépendances correspondantes et une base MySQL `gestion_hopital`. XAMPP peut être utilisé pour démarrer MySQL et importer le fichier SQL fourni avec le backend. Le guide contient les étapes détaillées. **L’interface actuelle n’envoie pas encore de requêtes à cette API.**
+
+## Équipe du projet
+
+- Jean Jifferson Delly — Coordinateur du projet et responsable de l’intégration frontend
+- Angie-Reyna Saint Vil
+- Dülze Shaikelta Sassie Louis
+- Giorvanny Carvens Gervais
+- Bradley Djamy Joseph
+- Samuel Petiote
