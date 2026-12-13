@@ -7,10 +7,11 @@ CareSync est une application web de gestion médicale réalisée dans le cadre d
 - Tableau de bord en français avec la date du jour et des indicateurs de suivi.
 - Aperçu des consultations récentes et des rendez-vous.
 - Recherche dans les consultations affichées, par nom de patient, identifiant, médecin ou motif.
+- Gestion des prescriptions liées aux consultations : consultation (liste, fiche détaillée, recherche par nom de patient et filtre par statut), impression d’ordonnance, ajout, modification et suppression avec persistance locale.
 - Navigation adaptée aux écrans mobiles et aux ordinateurs.
 - Interface construite avec des composants React réutilisables et le logo CareSync.
 
-> **État du projet :** il s’agit actuellement d’une maquette visuelle. Les indicateurs et consultations affichés sont des données fictives. L’authentification, les opérations de gestion (création, modification et suppression) et la connexion à l’API ne sont pas encore implémentées.
+> **État du projet :** les données affichées sont des données de démonstration avec persistance locale (`localStorage`) pour le module Prescriptions. L’authentification et la connexion à l’API backend ne sont pas encore implémentées.
 
 ## Technologies
 
@@ -51,7 +52,7 @@ L’API est prévue à l’adresse `http://localhost:3000/api`. Son démarrage n
 
 - Jean Jifferson Delly — Coordinateur du projet et responsable de l’intégration frontend
 - Angie-Reyna Saint Vil
-- Dülze Shaikelta Sassie Louis
+- Louis Dülze Hkloë Sassie Shaikelta — Gestion des prescriptions (consulter, ajouter, modifier et supprimer les prescriptions liées aux consultations)
 - Giorvanny Carvens Gervais
 - Bradley Djamy Joseph
 - Samuel Petiote

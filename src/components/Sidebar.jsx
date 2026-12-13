@@ -2,14 +2,14 @@ import logo from '../assets/caresync.png'
 import Icon from './Icon.jsx'
 
 const navigation = [
-  { label: 'Vue d’ensemble', icon: 'accueil', active: true },
-  { label: 'Patients', icon: 'patients' },
-  { label: 'Consultations', icon: 'consultations' },
-  { label: 'Prescriptions', icon: 'prescriptions' },
-  { label: 'Équipe médicale', icon: 'equipe' },
+  { key: 'overview', label: 'Vue d’ensemble', icon: 'accueil', enabled: true },
+  { key: 'patients', label: 'Patients', icon: 'patients', enabled: false },
+  { key: 'consultations', label: 'Consultations', icon: 'consultations', enabled: false },
+  { key: 'prescriptions', label: 'Prescriptions', icon: 'prescriptions', enabled: true },
+  { key: 'equipe', label: 'Équipe médicale', icon: 'equipe', enabled: false },
 ]
 
-function Sidebar({ isOpen, onClose }) {
+function Sidebar({ isOpen, onClose, activePage = 'overview', onSelectPage }) {
   return (
     <>
       <button
@@ -28,20 +28,28 @@ function Sidebar({ isOpen, onClose }) {
 
         <div className="sidebar-section-label">MENU PRINCIPAL</div>
         <nav className="sidebar-nav" aria-label="Navigation principale">
-          {navigation.map((item) => (
-            <button
-              className={`nav-item${item.active ? ' is-active' : ''}`}
-              type="button"
-              key={item.label}
-              aria-current={item.active ? 'page' : undefined}
-              disabled={!item.active}
-              title={item.active ? undefined : 'Section en préparation'}
-            >
-              <Icon name={item.icon} size={19} />
-              <span>{item.label}</span>
-              {item.active && <span className="nav-active-mark" />}
-            </button>
-          ))}
+          {navigation.map((item) => {
+            const isActive = item.key === activePage
+            return (
+              <button
+                className={`nav-item${isActive ? ' is-active' : ''}`}
+                type="button"
+                key={item.key}
+                aria-current={isActive ? 'page' : undefined}
+                disabled={!item.enabled}
+                title={item.enabled ? undefined : 'Section en préparation'}
+                onClick={() => {
+                  if (!item.enabled) return
+                  onSelectPage?.(item.key)
+                  onClose()
+                }}
+              >
+                <Icon name={item.icon} size={19} />
+                <span>{item.label}</span>
+                {isActive && <span className="nav-active-mark" />}
+              </button>
+            )
+          })}
         </nav>
 
         <div className="sidebar-bottom">

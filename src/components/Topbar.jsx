@@ -1,6 +1,28 @@
+import { useEffect, useRef } from 'react'
 import Icon from './Icon.jsx'
 
-function Topbar({ onMenuClick, searchTerm, onSearchChange }) {
+function Topbar({
+  onMenuClick,
+  searchTerm,
+  onSearchChange,
+  showSearch = true,
+  searchPlaceholder = 'Rechercher un patient...',
+  searchAriaLabel = 'Rechercher dans les consultations récentes',
+}) {
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    if (!showSearch) return undefined
+    const handleKeyDown = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        inputRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [showSearch])
+
   return (
     <header className="topbar">
       <div className="topbar-main">
@@ -12,17 +34,20 @@ function Topbar({ onMenuClick, searchTerm, onSearchChange }) {
         >
           <Icon name="menu" size={21} />
         </button>
-        <label className="search-field">
-          <Icon name="recherche" size={19} />
-          <input
-            type="search"
-            value={searchTerm}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Rechercher un patient..."
-            aria-label="Rechercher dans les consultations récentes"
-          />
-          <span className="search-shortcut">⌘ K</span>
-        </label>
+        {showSearch && (
+          <label className="search-field">
+            <Icon name="recherche" size={19} />
+            <input
+              ref={inputRef}
+              type="search"
+              value={searchTerm}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder={searchPlaceholder}
+              aria-label={searchAriaLabel}
+            />
+            <span className="search-shortcut">⌘ K</span>
+          </label>
+        )}
       </div>
       <div className="topbar-actions">
         <span className="today-label">Espace de démonstration</span>
