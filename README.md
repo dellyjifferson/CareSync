@@ -45,8 +45,6 @@ npm run preview
 
 ## API et base de données
 
-Le guide [`guide_utilisation_API.md`](./guide_utilisation_API.md) documente les endpoints de l’API de gestion hospitalière : utilisateurs et authentification, patients, consultations et prescriptions.
-
 L’API est prévue à l’adresse `http://localhost:3000/api`. Son démarrage nécessite le serveur backend, les dépendances correspondantes et une base MySQL `gestion_hopital`. XAMPP peut être utilisé pour démarrer MySQL et importer le fichier SQL fourni avec le backend. Le guide contient les étapes détaillées. **L’interface actuelle n’envoie pas encore de requêtes à cette API.**
 
 ## Équipe du projet
