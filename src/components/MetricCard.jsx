@@ -1,39 +1,38 @@
 import Icon from './Icon.jsx'
 
-function MetricCard({ label, value, note, icon, tone, trend, onClick }) {
+const TONE_MAP = {
+  blue: 'info',
+  mint: 'success',
+  peach: 'warning',
+  lavender: 'info',
+  info: 'info',
+  success: 'success',
+  warning: 'warning',
+  danger: 'danger',
+}
+
+function MetricCard({ label, value, note, icon, tone = 'info', trend, onClick }) {
+  const semanticTone = TONE_MAP[tone] || 'info'
+  const Tag = onClick ? 'button' : 'div'
+
   return (
-    <article
-      className={`metric-card tone-${tone}${onClick ? ' metric-card-clickable' : ''}`}
+    <Tag
+      type={onClick ? 'button' : undefined}
+      className="kpi-cell"
       onClick={onClick}
-      role={onClick ? 'button' : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      onKeyDown={
-        onClick
-          ? (event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault()
-                onClick()
-              }
-            }
-          : undefined
-      }
     >
-      <div className="metric-card-top">
-        <span className="metric-icon">
-          <Icon name={icon} size={21} strokeWidth={1.7} />
-        </span>
-        <span className="metric-period">Ce mois</span>
+      <div className="kpi-content">
+        <span className="kpi-label">{label}</span>
+        <div className="kpi-value">{value}</div>
+        <div className="kpi-meta">
+          {trend && <span className={`kpi-trend tone-${semanticTone}`}>{trend}</span>}
+          {note && <span>· {note}</span>}
+        </div>
       </div>
-      <div className="metric-value">{value}</div>
-      <div className="metric-label">{label}</div>
-      <div className="metric-foot">
-        <span className="metric-trend">
-          <Icon name="tendance" size={14} />
-          {trend}
-        </span>
-        <span>{note}</span>
-      </div>
-    </article>
+      <span className={`kpi-icon tone-${semanticTone}`} aria-hidden="true">
+        <Icon name={icon} size={19} strokeWidth={1.8} />
+      </span>
+    </Tag>
   )
 }
 

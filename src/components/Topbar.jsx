@@ -14,6 +14,7 @@ function Topbar({
   currentUser,
   onLogout,
   onMenuClick,
+  pageTitle = 'Vue d’ensemble',
   searchTerm,
   onSearchChange,
   showSearch = true,
@@ -76,11 +77,18 @@ function Topbar({
           aria-label="Ouvrir ou fermer le menu"
           onClick={onMenuClick}
         >
-          <Icon name="menu" size={21} />
+          <Icon name="menu" size={20} />
         </button>
+
+        <div className="topbar-context">
+          <span>SIH CareSync</span>
+          <span aria-hidden="true">/</span>
+          <strong>{pageTitle}</strong>
+        </div>
+
         {showSearch && (
           <label className="search-field">
-            <Icon name="recherche" size={19} />
+            <Icon name="recherche" size={18} />
             <input
               ref={inputRef}
               type="search"
@@ -93,8 +101,10 @@ function Topbar({
           </label>
         )}
       </div>
+
       <div className="topbar-actions">
         <span className="today-label">Espace {currentUser.role.toLocaleLowerCase('fr')}</span>
+
         <div className="notification-wrap" ref={notificationsRef}>
           <button
             className={`icon-button notification-button${isNotificationsOpen ? ' is-open' : ''}`}
@@ -120,12 +130,12 @@ function Topbar({
             >
               <div className="notifications-popover-header">
                 <div>
-                  <div className="eyebrow">NOTIFICATIONS</div>
+                  <div className="eyebrow">Notifications</div>
                   <h3>Activité récente</h3>
                 </div>
                 {history.length > 0 && (
                   <button
-                    className="text-button notifications-clear-btn"
+                    className="text-button"
                     type="button"
                     onClick={() => {
                       clearHistory()
@@ -149,7 +159,7 @@ function Topbar({
                     return (
                       <li key={item.id} className="notification-item">
                         <span className={`notification-item-icon is-${tone}`} aria-hidden="true">
-                          <Icon name={iconName} size={14} />
+                          <Icon name={iconName} size={15} />
                         </span>
                         <div className="notification-item-content">
                           <div className="notification-item-top">
@@ -166,7 +176,9 @@ function Topbar({
             </div>
           )}
         </div>
+
         <div className="topbar-divider" />
+
         <div className="user-profile">
           <div className="user-avatar">{getInitials(currentUser.nom)}</div>
           <div className="user-details">

@@ -62,7 +62,7 @@ function PrescriptionModal({ prescription, consultations, onSave, onClose }) {
       return
     }
     const confirmed = await confirm({
-      eyebrow: 'MODIFICATIONS NON ENREGISTRÉES',
+      eyebrow: 'Modifications non enregistrées',
       title: 'Quitter sans enregistrer ?',
       message:
         'Les informations saisies pour cette prescription ne seront pas conservées si vous fermez cette fenêtre.',
@@ -205,7 +205,7 @@ function PrescriptionModal({ prescription, consultations, onSave, onClose }) {
         <div className="modal-header">
           <div>
             <div className="eyebrow">
-              {isEditing ? `MODIFICATION · ${prescription.id}` : 'NOUVELLE PRESCRIPTION'}
+              {isEditing ? `Modification · ${prescription.id}` : 'Nouvelle prescription'}
             </div>
             <h2 id="prescription-modal-title">
               {isEditing ? 'Modifier la prescription' : 'Ajouter une prescription'}
@@ -222,190 +222,222 @@ function PrescriptionModal({ prescription, consultations, onSave, onClose }) {
         </div>
 
         <form className="modal-form" onSubmit={handleSubmit} noValidate>
-          <div className="form-field autocomplete-field">
-            <label htmlFor="prescription-patient-search">Patient / consultation liée *</label>
-            <div className="autocomplete-input-wrap">
-              <Icon name="recherche" size={15} />
-              <input
-                id="prescription-patient-search"
-                type="text"
-                autoComplete="off"
-                placeholder="Saisir le nom du patient, son ID ou le n° de consultation..."
-                value={patientQuery}
-                onFocus={() => {
-                  if (blurTimeoutRef.current) {
-                    window.clearTimeout(blurTimeoutRef.current)
-                    blurTimeoutRef.current = null
-                  }
-                  setIsSuggestionsOpen(true)
-                }}
-                onBlur={() => {
-                  blurTimeoutRef.current = window.setTimeout(() => {
-                    blurTimeoutRef.current = null
-                    setIsSuggestionsOpen(false)
-                  }, 150)
-                }}
-                onChange={(event) => handlePatientQueryChange(event.target.value)}
-                aria-invalid={Boolean(errors.consultationId)}
-                aria-expanded={isSuggestionsOpen}
-                aria-autocomplete="list"
-              />
-              {patientQuery && (
-                <button
-                  className="input-clear-btn"
-                  type="button"
-                  aria-label="Effacer le patient"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    setPatientQuery('')
-                    handleChange('consultationId', '')
+          <section className="form-section">
+            <div className="form-section-header">
+              <h3 className="form-section-title">1. Patient & consultation associée</h3>
+              <p className="form-section-desc">
+                Reliez l’ordonnance au dossier de consultation concerné.
+              </p>
+            </div>
+
+            <div className="form-field autocomplete-field">
+              <label htmlFor="prescription-patient-search">
+                Patient / consultation liée <span className="required-mark">*</span>
+              </label>
+              <div className="autocomplete-input-wrap">
+                <Icon name="recherche" size={16} />
+                <input
+                  id="prescription-patient-search"
+                  type="text"
+                  autoComplete="off"
+                  placeholder="Saisir le nom du patient, son ID ou le n° de consultation..."
+                  value={patientQuery}
+                  onFocus={() => {
+                    if (blurTimeoutRef.current) {
+                      window.clearTimeout(blurTimeoutRef.current)
+                      blurTimeoutRef.current = null
+                    }
                     setIsSuggestionsOpen(true)
                   }}
-                >
-                  <Icon name="fermer" size={13} />
-                </button>
-              )}
-            </div>
-
-            {isSuggestionsOpen && (
-              <div className="autocomplete-dropdown" role="listbox">
-                {matchingConsultations.length > 0 ? (
-                  matchingConsultations.map((consultation) => (
-                    <button
-                      key={consultation.id}
-                      type="button"
-                      role="option"
-                      aria-selected={consultation.id === form.consultationId}
-                      className={`autocomplete-option${
-                        consultation.id === form.consultationId ? ' is-selected' : ''
-                      }`}
-                      onMouseDown={(event) => {
-                        event.preventDefault()
-                        handleSelectConsultation(consultation)
-                      }}
-                    >
-                      <span className={`patient-avatar avatar-${consultation.tone}`}>
-                        {consultation.initials}
-                      </span>
-                      <span className="autocomplete-option-text">
-                        <strong>
-                          {consultation.patientName} <small>({consultation.patientId})</small>
-                        </strong>
-                        <span>
-                          {consultation.id} · {consultation.doctor} · {consultation.reason}
-                        </span>
-                      </span>
-                    </button>
-                  ))
-                ) : (
-                  <div className="autocomplete-empty">
-                    Aucun patient ou consultation trouvé pour « {patientQuery} ».
-                  </div>
+                  onBlur={() => {
+                    blurTimeoutRef.current = window.setTimeout(() => {
+                      blurTimeoutRef.current = null
+                      setIsSuggestionsOpen(false)
+                    }, 150)
+                  }}
+                  onChange={(event) => handlePatientQueryChange(event.target.value)}
+                  aria-invalid={Boolean(errors.consultationId)}
+                  aria-expanded={isSuggestionsOpen}
+                  aria-autocomplete="list"
+                />
+                {patientQuery && (
+                  <button
+                    className="input-clear-btn"
+                    type="button"
+                    aria-label="Effacer le patient"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setPatientQuery('')
+                      handleChange('consultationId', '')
+                      setIsSuggestionsOpen(true)
+                    }}
+                  >
+                    <Icon name="fermer" size={13} />
+                  </button>
                 )}
               </div>
-            )}
 
-            {errors.consultationId && <span className="form-error">{errors.consultationId}</span>}
-          </div>
+              {isSuggestionsOpen && (
+                <div className="autocomplete-dropdown" role="listbox">
+                  {matchingConsultations.length > 0 ? (
+                    matchingConsultations.map((consultation) => (
+                      <button
+                        key={consultation.id}
+                        type="button"
+                        role="option"
+                        aria-selected={consultation.id === form.consultationId}
+                        className={`autocomplete-option${
+                          consultation.id === form.consultationId ? ' is-selected' : ''
+                        }`}
+                        onMouseDown={(event) => {
+                          event.preventDefault()
+                          handleSelectConsultation(consultation)
+                        }}
+                      >
+                        <span className="patient-avatar">{consultation.initials}</span>
+                        <span className="autocomplete-option-text">
+                          <strong>
+                            {consultation.patientName} <small>({consultation.patientId})</small>
+                          </strong>
+                          <span>
+                            {consultation.id} · {consultation.doctor} · {consultation.reason}
+                          </span>
+                        </span>
+                      </button>
+                    ))
+                  ) : (
+                    <div className="autocomplete-empty">
+                      Aucun patient ou consultation trouvé pour « {patientQuery} ».
+                    </div>
+                  )}
+                </div>
+              )}
 
-          {selectedConsultation && (
-            <div className="linked-consultation-card">
-              <span className={`patient-avatar avatar-${selectedConsultation.tone}`}>
-                {selectedConsultation.initials}
-              </span>
-              <div className="linked-consultation-info">
-                <strong>
-                  {selectedConsultation.patientName}{' '}
-                  <span>({selectedConsultation.patientId})</span>
-                </strong>
-                <small>
-                  {selectedConsultation.id} · {selectedConsultation.doctor} ·{' '}
-                  {selectedConsultation.reason}
-                </small>
-              </div>
-            </div>
-          )}
-
-          <div className="form-field">
-            <label htmlFor="prescription-medicament">Médicament *</label>
-            <input
-              id="prescription-medicament"
-              type="text"
-              placeholder="Ex. Amoxicilline 500 mg"
-              value={form.medicament}
-              onChange={(event) => handleChange('medicament', event.target.value)}
-              aria-invalid={Boolean(errors.medicament)}
-            />
-            {errors.medicament && <span className="form-error">{errors.medicament}</span>}
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="prescription-posologie">Posologie *</label>
-            <input
-              id="prescription-posologie"
-              type="text"
-              placeholder="Ex. 1 comprimé matin et soir pendant les repas"
-              value={form.posologie}
-              onChange={(event) => handleChange('posologie', event.target.value)}
-              aria-invalid={Boolean(errors.posologie)}
-            />
-            {errors.posologie && <span className="form-error">{errors.posologie}</span>}
-          </div>
-
-          <div className="form-grid-3">
-            <div className="form-field">
-              <label htmlFor="prescription-duree">Durée *</label>
-              <input
-                id="prescription-duree"
-                type="text"
-                placeholder="Ex. 7 jours"
-                value={form.duree}
-                onChange={(event) => handleChange('duree', event.target.value)}
-                aria-invalid={Boolean(errors.duree)}
-              />
-              {errors.duree && <span className="form-error">{errors.duree}</span>}
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="prescription-date">Date *</label>
-              <input
-                id="prescription-date"
-                type="date"
-                value={form.datePrescription}
-                onChange={(event) => handleChange('datePrescription', event.target.value)}
-                aria-invalid={Boolean(errors.datePrescription)}
-              />
-              {errors.datePrescription && (
-                <span className="form-error">{errors.datePrescription}</span>
+              {errors.consultationId && (
+                <span className="form-error">{errors.consultationId}</span>
               )}
             </div>
 
-            <div className="form-field">
-              <label htmlFor="prescription-statut">Statut</label>
-              <select
-                id="prescription-statut"
-                value={form.statut}
-                onChange={(event) => handleChange('statut', event.target.value)}
-              >
-                {PRESCRIPTION_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+            {selectedConsultation && (
+              <div className="linked-consultation-card">
+                <span className="patient-avatar">{selectedConsultation.initials}</span>
+                <div className="linked-consultation-info">
+                  <strong>
+                    {selectedConsultation.patientName}{' '}
+                    <span>({selectedConsultation.patientId})</span>
+                  </strong>
+                  <small>
+                    {selectedConsultation.id} · {selectedConsultation.doctor} ·{' '}
+                    {selectedConsultation.reason}
+                  </small>
+                </div>
+              </div>
+            )}
+          </section>
 
-          <div className="form-field">
-            <label htmlFor="prescription-instructions">Instructions / recommandations</label>
-            <textarea
-              id="prescription-instructions"
-              rows={3}
-              placeholder="Précautions d’emploi, recommandations alimentaires ou suivi..."
-              value={form.instructions}
-              onChange={(event) => handleChange('instructions', event.target.value)}
-            />
-          </div>
+          <section className="form-section">
+            <div className="form-section-header">
+              <h3 className="form-section-title">2. Traitement & posologie</h3>
+              <p className="form-section-desc">
+                Indiquez la spécialité prescrite, la fréquence d’administration et la durée.
+              </p>
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="prescription-medicament">
+                Médicament <span className="required-mark">*</span>
+              </label>
+              <input
+                id="prescription-medicament"
+                type="text"
+                placeholder="Ex. Amoxicilline 500 mg"
+                value={form.medicament}
+                onChange={(event) => handleChange('medicament', event.target.value)}
+                aria-invalid={Boolean(errors.medicament)}
+              />
+              {errors.medicament && <span className="form-error">{errors.medicament}</span>}
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="prescription-posologie">
+                Posologie <span className="required-mark">*</span>
+              </label>
+              <input
+                id="prescription-posologie"
+                type="text"
+                placeholder="Ex. 1 comprimé matin et soir pendant les repas"
+                value={form.posologie}
+                onChange={(event) => handleChange('posologie', event.target.value)}
+                aria-invalid={Boolean(errors.posologie)}
+              />
+              {errors.posologie && <span className="form-error">{errors.posologie}</span>}
+            </div>
+
+            <div className="form-grid-3">
+              <div className="form-field">
+                <label htmlFor="prescription-duree">
+                  Durée <span className="required-mark">*</span>
+                </label>
+                <input
+                  id="prescription-duree"
+                  type="text"
+                  placeholder="Ex. 7 jours"
+                  value={form.duree}
+                  onChange={(event) => handleChange('duree', event.target.value)}
+                  aria-invalid={Boolean(errors.duree)}
+                />
+                {errors.duree && <span className="form-error">{errors.duree}</span>}
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="prescription-date">
+                  Date <span className="required-mark">*</span>
+                </label>
+                <input
+                  id="prescription-date"
+                  type="date"
+                  value={form.datePrescription}
+                  onChange={(event) => handleChange('datePrescription', event.target.value)}
+                  aria-invalid={Boolean(errors.datePrescription)}
+                />
+                {errors.datePrescription && (
+                  <span className="form-error">{errors.datePrescription}</span>
+                )}
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="prescription-statut">Statut</label>
+                <select
+                  id="prescription-statut"
+                  value={form.statut}
+                  onChange={(event) => handleChange('statut', event.target.value)}
+                >
+                  {PRESCRIPTION_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <section className="form-section">
+            <div className="form-section-header">
+              <h3 className="form-section-title">3. Recommandations complémentaires</h3>
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="prescription-instructions">Instructions / recommandations</label>
+              <textarea
+                id="prescription-instructions"
+                rows={3}
+                placeholder="Précautions d’emploi, recommandations alimentaires ou suivi..."
+                value={form.instructions}
+                onChange={(event) => handleChange('instructions', event.target.value)}
+              />
+            </div>
+          </section>
 
           <div className="modal-actions">
             <button className="btn btn-secondary" type="button" onClick={handleRequestClose}>

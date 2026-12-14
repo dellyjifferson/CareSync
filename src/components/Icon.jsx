@@ -16,14 +16,14 @@ const paths = {
   ),
   consultations: (
     <>
-      <rect x="4" y="4" width="16" height="17" rx="2" />
-      <path d="M8 2v4m8-4v4M4 10h16M8 14h3m-3 3h7" />
+      <rect x="3" y="4" width="18" height="18" rx="2" />
+      <path d="M16 2v4M8 2v4M3 10h18M8 14h4m-4 4h7" />
     </>
   ),
   prescriptions: (
     <>
-      <path d="m10.5 20.5 10-10a5.66 5.66 0 0 0-8-8l-10 10a5.66 5.66 0 0 0 8 8Z" />
-      <path d="m8.5 8.5 7 7" />
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+      <path d="M14 2v6h6M9 15h6M12 12v6" />
     </>
   ),
   equipe: (
@@ -39,6 +39,8 @@ const paths = {
     </>
   ),
   fleche: <path d="m9 18 6-6-6-6" />,
+  chevronGauche: <path d="m15 18-6-6 6-6" />,
+  chevronDroite: <path d="m9 18 6-6-6-6" />,
   cloche: (
     <>
       <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
@@ -47,6 +49,27 @@ const paths = {
   ),
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   fermer: <path d="m18 6-12 12M6 6l12 12" />,
+  annuler: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m15 9-6 6M9 9l6 6" />
+    </>
+  ),
+  horloge: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+  enCours: <path d="M3 12h4l3-7 4 14 3-7h4" />,
+  hospital: (
+    <>
+      <path d="M12 6v4m-2-2h4" />
+      <path d="M14 21v-5a2 2 0 0 0-4 0v5" />
+      <path d="M18 21V5a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16" />
+      <path d="M2 21h20" />
+    </>
+  ),
   patientsTotal: (
     <>
       <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -83,7 +106,12 @@ const paths = {
       <path d="M10 11v6M14 11v6" />
     </>
   ),
-  valider: <path d="m5 13 4 4L19 7" />,
+  valider: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
   alerte: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -119,7 +147,7 @@ const paths = {
   comptes: <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />,
 }
 
-function Icon({ name, size = 20, strokeWidth = 1.8, ...props }) {
+function Icon({ name, size = 18, strokeWidth = 1.8, ...props }) {
   return (
     <svg
       aria-hidden="true"

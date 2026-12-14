@@ -55,7 +55,9 @@ function Login({ users, onLogin }) {
 
         <form className="modal-form" onSubmit={handleSubmit} noValidate>
           <div className="form-field">
-            <label htmlFor="login-email">Adresse courriel</label>
+            <label htmlFor="login-email">
+              Adresse courriel <span className="required-mark">*</span>
+            </label>
             <input
               id="login-email"
               type="email"
@@ -72,7 +74,9 @@ function Login({ users, onLogin }) {
           </div>
 
           <div className="form-field">
-            <label htmlFor="login-password">Mot de passe</label>
+            <label htmlFor="login-password">
+              Mot de passe <span className="required-mark">*</span>
+            </label>
             <input
               id="login-password"
               type="password"

@@ -26,7 +26,7 @@ function UserModal({ user, users, isCurrentUser, onSave, onClose }) {
       return
     }
     const confirmed = await confirm({
-      eyebrow: 'MODIFICATIONS NON ENREGISTRÉES',
+      eyebrow: 'Modifications non enregistrées',
       title: 'Quitter sans enregistrer ?',
       message:
         'Les informations saisies pour ce compte ne seront pas conservées si vous fermez cette fenêtre.',
@@ -70,7 +70,6 @@ function UserModal({ user, users, isCurrentUser, onSave, onClose }) {
     ) {
       nextErrors.email = 'Cette adresse courriel est déjà utilisée.'
     }
-    // En modification, un mot de passe vide conserve l’ancien.
     if ((!isEditing || form.motDePasse) && (form.motDePasse.length < 6 || !form.motDePasse.trim())) {
       nextErrors.motDePasse = 'Le mot de passe doit contenir au moins 6 caractères.'
     }
@@ -108,7 +107,7 @@ function UserModal({ user, users, isCurrentUser, onSave, onClose }) {
         <div className="modal-header">
           <div>
             <div className="eyebrow">
-              {isEditing ? `MODIFICATION · ${user.id}` : 'NOUVEAU COMPTE'}
+              {isEditing ? `Modification · ${user.id}` : 'Nouveau compte'}
             </div>
             <h2 id="user-modal-title">
               {isEditing ? 'Modifier le compte' : 'Créer un compte'}
@@ -125,66 +124,83 @@ function UserModal({ user, users, isCurrentUser, onSave, onClose }) {
         </div>
 
         <form className="modal-form" onSubmit={handleSubmit} noValidate>
-          <div className="form-field">
-            <label htmlFor="user-nom">Nom complet *</label>
-            <input
-              id="user-nom"
-              type="text"
-              placeholder="Ex. Marie Joseph"
-              value={form.nom}
-              onChange={(event) => handleChange('nom', event.target.value)}
-              aria-invalid={Boolean(errors.nom)}
-            />
-            {errors.nom && <span className="form-error">{errors.nom}</span>}
-          </div>
+          <section className="form-section">
+            <div className="form-section-header">
+              <h3 className="form-section-title">1. Identité du collaborateur</h3>
+            </div>
 
-          <div className="form-field">
-            <label htmlFor="user-email">Adresse courriel *</label>
-            <input
-              id="user-email"
-              type="email"
-              placeholder="nom@caresync.ht"
-              value={form.email}
-              onChange={(event) => handleChange('email', event.target.value)}
-              aria-invalid={Boolean(errors.email)}
-            />
-            {errors.email && <span className="form-error">{errors.email}</span>}
-          </div>
+            <div className="form-field">
+              <label htmlFor="user-nom">
+                Nom complet <span className="required-mark">*</span>
+              </label>
+              <input
+                id="user-nom"
+                type="text"
+                placeholder="Ex. Marie Joseph"
+                value={form.nom}
+                onChange={(event) => handleChange('nom', event.target.value)}
+                aria-invalid={Boolean(errors.nom)}
+              />
+              {errors.nom && <span className="form-error">{errors.nom}</span>}
+            </div>
 
-          <div className="form-field">
-            <label htmlFor="user-role">Rôle</label>
-            <select
-              id="user-role"
-              value={form.role}
-              onChange={(event) => handleChange('role', event.target.value)}
-              disabled={isCurrentUser}
-            >
-              {ROLES.map((role) => (
-                <option key={role} value={role}>
-                  {role}
-                </option>
-              ))}
-            </select>
-            {isCurrentUser && (
-              <span className="form-hint">Vous ne pouvez pas modifier votre propre rôle.</span>
-            )}
-          </div>
+            <div className="form-field">
+              <label htmlFor="user-email">
+                Adresse courriel <span className="required-mark">*</span>
+              </label>
+              <input
+                id="user-email"
+                type="email"
+                placeholder="nom@caresync.ht"
+                value={form.email}
+                onChange={(event) => handleChange('email', event.target.value)}
+                aria-invalid={Boolean(errors.email)}
+              />
+              {errors.email && <span className="form-error">{errors.email}</span>}
+            </div>
+          </section>
 
-          <div className="form-field">
-            <label htmlFor="user-password">
-              {isEditing ? 'Nouveau mot de passe' : 'Mot de passe *'}
-            </label>
-            <input
-              id="user-password"
-              type="password"
-              autoComplete="new-password"
-              placeholder={isEditing ? 'Laisser vide pour conserver l’actuel' : '6 caractères minimum'}
-              value={form.motDePasse}
-              onChange={(event) => handleChange('motDePasse', event.target.value)}
-              aria-invalid={Boolean(errors.motDePasse)}
-            />
-            {errors.motDePasse && <span className="form-error">{errors.motDePasse}</span>}
-          </div>
+          <section className="form-section">
+            <div className="form-section-header">
+              <h3 className="form-section-title">2. Habilitations & sécurité</h3>
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="user-role">Rôle</label>
+              <select
+                id="user-role"
+                value={form.role}
+                onChange={(event) => handleChange('role', event.target.value)}
+                disabled={isCurrentUser}
+              >
+                {ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {role}
+                  </option>
+                ))}
+              </select>
+              {isCurrentUser && (
+                <span className="form-hint">Vous ne pouvez pas modifier votre propre rôle.</span>
+              )}
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="user-password">
+                {isEditing ? 'Nouveau mot de passe' : 'Mot de passe'}
+                {!isEditing && <span className="required-mark">*</span>}
+              </label>
+              <input
+                id="user-password"
+                type="password"
+                autoComplete="new-password"
+                placeholder={isEditing ? 'Laisser vide pour conserver l’actuel' : '6 caractères minimum'}
+                value={form.motDePasse}
+                onChange={(event) => handleChange('motDePasse', event.target.value)}
+                aria-invalid={Boolean(errors.motDePasse)}
+              />
+              {errors.motDePasse && <span className="form-error">{errors.motDePasse}</span>}
+            </div>
+          </section>
 
           <div className="modal-actions">
             <button className="btn btn-secondary" type="button" onClick={handleRequestClose}>

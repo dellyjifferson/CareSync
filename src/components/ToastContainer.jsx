@@ -61,14 +61,6 @@ function ToastItem({ toast, onDismiss }) {
       >
         <Icon name="fermer" size={14} />
       </button>
-
-      {toast.duration > 0 && (
-        <span
-          className="toast-progress"
-          aria-hidden="true"
-          style={{ '--toast-duration': `${toast.duration}ms` }}
-        />
-      )}
     </div>
   )
 }

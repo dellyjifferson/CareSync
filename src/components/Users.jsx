@@ -1,14 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { usePopup } from '../context/popupContext.js'
 import { ROLES, getInitials } from '../data/usersData.js'
 import Icon from './Icon.jsx'
+import Pagination from './Pagination.jsx'
+import StatusBadge from './StatusBadge.jsx'
 import UserModal from './UserModal.jsx'
 
-const ROLE_STYLES = {
-  Administrateur: { badge: 'status-a-venir', avatar: 'avatar-blue' },
-  Médecin: { badge: 'status-terminee', avatar: 'avatar-mint' },
-  Secrétaire: { badge: 'status-en-cours', avatar: 'avatar-peach' },
-}
+const PAGE_SIZE = 6
 
 function normalizeText(value) {
   return String(value || '')
@@ -21,15 +19,32 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
   const { notify, confirm } = usePopup()
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('Tous')
+  const [currentPage, setCurrentPage] = useState(1)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingUser, setEditingUser] = useState(null)
 
   const normalizedSearch = normalizeText(search).trim()
-  const filteredUsers = users.filter((user) => {
-    if (roleFilter !== 'Tous' && user.role !== roleFilter) return false
-    if (!normalizedSearch) return true
-    return normalizeText(`${user.nom} ${user.email} ${user.id}`).includes(normalizedSearch)
-  })
+  const filteredUsers = useMemo(() => {
+    return users.filter((user) => {
+      if (roleFilter !== 'Tous' && user.role !== roleFilter) return false
+      if (!normalizedSearch) return true
+      return normalizeText(`${user.nom} ${user.email} ${user.id}`).includes(normalizedSearch)
+    })
+  }, [users, roleFilter, normalizedSearch])
+
+  const roleCounts = useMemo(() => {
+    return ROLES.reduce((acc, role) => {
+      acc[role] = users.filter((item) => item.role === role).length
+      return acc
+    }, {})
+  }, [users])
+
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedUsers = filteredUsers.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE,
+  )
 
   const openForm = (user = null) => {
     setEditingUser(user)
@@ -58,11 +73,12 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
       })
     }
     closeForm()
+    setCurrentPage(1)
   }
 
   const handleRequestDelete = async (user) => {
     const confirmed = await confirm({
-      eyebrow: 'CONFIRMATION DE SUPPRESSION',
+      eyebrow: 'Confirmation de suppression',
       title: 'Supprimer ce compte ?',
       message:
         'Cette personne ne pourra plus se connecter à CareSync. Cette action est irréversible.',
@@ -93,11 +109,9 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
             <span className="date-indicator" />
             {formattedDate}
           </div>
-          <h1>
-            Utilisateurs <span className="heading-period">.</span>
-          </h1>
+          <h1>Utilisateurs & habilitations</h1>
           <p className="page-subtitle">
-            Créez, modifiez et supprimez les comptes, et attribuez un rôle à chaque membre.
+            Administration des comptes, des accès applicatifs et des rôles hospitaliers.
           </p>
         </div>
         <button className="btn btn-primary" type="button" onClick={() => openForm()}>
@@ -106,20 +120,42 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
         </button>
       </div>
 
-      <section className="panel" aria-labelledby="users-list-title">
-        <div className="panel-header prescriptions-panel-header">
+      <div className="summary-bar" aria-label="Répartition des comptes">
+        <div className="summary-metric">
+          <strong>{users.length}</strong>
+          <span>comptes actifs</span>
+        </div>
+        <div className="summary-metric">
+          <strong>{roleCounts.Administrateur || 0}</strong>
+          <span>administrateur{(roleCounts.Administrateur || 0) > 1 ? 's' : ''}</span>
+        </div>
+        <div className="summary-metric">
+          <strong>{roleCounts.Médecin || 0}</strong>
+          <span>médecin{(roleCounts.Médecin || 0) > 1 ? 's' : ''}</span>
+        </div>
+        <div className="summary-metric">
+          <strong>{roleCounts.Secrétaire || 0}</strong>
+          <span>secrétaire{(roleCounts.Secrétaire || 0) > 1 ? 's' : ''}</span>
+        </div>
+      </div>
+
+      <section className="panel panel-flush" aria-labelledby="users-list-title">
+        <div className="panel-header">
           <div>
-            <div className="eyebrow">GESTION DES COMPTES</div>
+            <div className="eyebrow">Annuaire des accès</div>
             <h2 id="users-list-title">Liste des utilisateurs</h2>
           </div>
 
-          <div className="prescriptions-filters">
+          <div className="filters-toolbar">
             <label className="filter-search-wrap">
-              <Icon name="recherche" size={15} />
+              <Icon name="recherche" size={16} />
               <input
                 type="text"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  setSearch(event.target.value)
+                  setCurrentPage(1)
+                }}
                 placeholder="Nom, courriel ou identifiant..."
                 aria-label="Rechercher un utilisateur"
               />
@@ -128,19 +164,25 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
                   className="input-clear-btn"
                   type="button"
                   aria-label="Effacer la recherche"
-                  onClick={() => setSearch('')}
+                  onClick={() => {
+                    setSearch('')
+                    setCurrentPage(1)
+                  }}
                 >
-                  <Icon name="fermer" size={12} />
+                  <Icon name="fermer" size={13} />
                 </button>
               )}
             </label>
 
             <label className="filter-select-wrap">
-              <Icon name="filtre" size={15} />
+              <Icon name="filtre" size={16} />
               <select
                 aria-label="Filtrer par rôle"
                 value={roleFilter}
-                onChange={(event) => setRoleFilter(event.target.value)}
+                onChange={(event) => {
+                  setRoleFilter(event.target.value)
+                  setCurrentPage(1)
+                }}
               >
                 <option value="Tous">Tous les rôles</option>
                 {ROLES.map((role) => (
@@ -150,11 +192,24 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
                 ))}
               </select>
             </label>
+
+            <button
+              className="text-button"
+              type="button"
+              disabled={!hasFilters}
+              onClick={() => {
+                setSearch('')
+                setRoleFilter('Tous')
+                setCurrentPage(1)
+              }}
+            >
+              Réinitialiser
+            </button>
           </div>
         </div>
 
         <div className="table-scroll">
-          <table className="consultations-table">
+          <table className="sih-table">
             <thead>
               <tr>
                 <th scope="col">Utilisateur</th>
@@ -166,16 +221,13 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
               </tr>
             </thead>
             <tbody>
-              {filteredUsers.map((user) => {
+              {paginatedUsers.map((user) => {
                 const isCurrentUser = user.id === currentUser.id
-                const style = ROLE_STYLES[user.role] || ROLE_STYLES.Administrateur
                 return (
                   <tr key={user.id}>
                     <td>
                       <div className="patient-cell">
-                        <span className={`patient-avatar ${style.avatar}`}>
-                          {getInitials(user.nom)}
-                        </span>
+                        <span className="patient-avatar">{getInitials(user.nom)}</span>
                         <span className="patient-info">
                           <strong>
                             {user.nom}
@@ -187,10 +239,7 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
                     </td>
                     <td className="appointment-date">{user.id}</td>
                     <td>
-                      <span className={`status ${style.badge}`}>
-                        <span />
-                        {user.role}
-                      </span>
+                      <StatusBadge label={user.role} />
                     </td>
                     <td className="actions-col">
                       <div className="row-actions">
@@ -201,7 +250,7 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
                           aria-label={`Modifier le compte de ${user.nom}`}
                           onClick={() => openForm(user)}
                         >
-                          <Icon name="editer" size={15} />
+                          <Icon name="editer" size={16} />
                         </button>
                         <button
                           className="row-action-btn is-danger"
@@ -215,7 +264,7 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
                           disabled={isCurrentUser}
                           onClick={() => handleRequestDelete(user)}
                         >
-                          <Icon name="supprimer" size={15} />
+                          <Icon name="supprimer" size={16} />
                         </button>
                       </div>
                     </td>
@@ -226,7 +275,9 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
           </table>
 
           {filteredUsers.length === 0 && (
-            <div className="empty-search">Aucun compte ne correspond aux critères saisis.</div>
+            <div className="empty-state-box">
+              <p>Aucun compte ne correspond aux critères saisis.</p>
+            </div>
           )}
         </div>
 
@@ -235,6 +286,11 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
             {filteredUsers.length} compte{filteredUsers.length > 1 ? 's' : ''}
             {hasFilters ? ` sur ${users.length}` : ''}
           </span>
+          <Pagination
+            currentPage={safePage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
+          />
         </div>
       </section>
 

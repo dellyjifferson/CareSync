@@ -2,12 +2,7 @@ import { useEffect } from 'react'
 import { usePopup } from '../context/popupContext.js'
 import { formatPrescriptionDate } from '../data/prescriptionsData.js'
 import Icon from './Icon.jsx'
-
-function getStatusClass(statut) {
-  if (statut === 'Active') return 'status-terminee'
-  if (statut === 'À renouveler') return 'status-en-cours'
-  return 'status-a-venir'
-}
+import StatusBadge from './StatusBadge.jsx'
 
 function PrescriptionDetailModal({ prescription, consultation, onPrint, onEdit, onDelete, onClose }) {
   const { isConfirmOpen } = usePopup()
@@ -33,7 +28,7 @@ function PrescriptionDetailModal({ prescription, consultation, onPrint, onEdit, 
       <div className="modal-card">
         <div className="modal-header">
           <div>
-            <div className="eyebrow">FICHE PRESCRIPTION · {prescription.id}</div>
+            <div className="eyebrow">Fiche prescription · {prescription.id}</div>
             <h2 id="prescription-detail-title">{prescription.medicament}</h2>
           </div>
           <button
@@ -48,10 +43,7 @@ function PrescriptionDetailModal({ prescription, consultation, onPrint, onEdit, 
 
         <div className="detail-body">
           <div className="detail-status-row">
-            <span className={`status ${getStatusClass(prescription.statut)}`}>
-              <span />
-              {prescription.statut}
-            </span>
+            <StatusBadge label={prescription.statut} />
             <span className="detail-date">
               Prescrite le {formatPrescriptionDate(prescription.datePrescription)}
             </span>
@@ -59,9 +51,7 @@ function PrescriptionDetailModal({ prescription, consultation, onPrint, onEdit, 
 
           {consultation && (
             <div className="linked-consultation-card">
-              <span className={`patient-avatar avatar-${consultation.tone}`}>
-                {consultation.initials}
-              </span>
+              <span className="patient-avatar">{consultation.initials}</span>
               <div className="linked-consultation-info">
                 <strong>
                   {consultation.patientName} <span>({consultation.patientId})</span>
@@ -84,7 +74,7 @@ function PrescriptionDetailModal({ prescription, consultation, onPrint, onEdit, 
             </div>
           </div>
 
-          <div className="detail-item detail-instructions">
+          <div className="detail-item">
             <span className="detail-label">Instructions & recommandations</span>
             <p>
               {prescription.instructions ||

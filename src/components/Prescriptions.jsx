@@ -5,16 +5,13 @@ import {
   formatPrescriptionDate,
 } from '../data/prescriptionsData.js'
 import Icon from './Icon.jsx'
-import MetricCard from './MetricCard.jsx'
+import Pagination from './Pagination.jsx'
 import PrescriptionDetailModal from './PrescriptionDetailModal.jsx'
 import PrescriptionModal from './PrescriptionModal.jsx'
 import PrescriptionPrintSheet from './PrescriptionPrintSheet.jsx'
+import StatusBadge from './StatusBadge.jsx'
 
-function getStatusClass(statut) {
-  if (statut === 'Active') return 'status-terminee'
-  if (statut === 'À renouveler') return 'status-en-cours'
-  return 'status-a-venir'
-}
+const PAGE_SIZE = 6
 
 function normalizeText(value) {
   return String(value || '')
@@ -62,6 +59,7 @@ function Prescriptions({
   const { notify, confirm } = usePopup()
   const [patientFilter, setPatientFilter] = useState('')
   const [selectedStatus, setSelectedStatus] = useState('all')
+  const [currentPage, setCurrentPage] = useState(1)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingPrescription, setEditingPrescription] = useState(null)
   const [viewingPrescription, setViewingPrescription] = useState(null)
@@ -97,46 +95,18 @@ function Prescriptions({
     }
   }, [printingPrescription, notify])
 
-  const stats = useMemo(() => {
+  const summary = useMemo(() => {
     const activeCount = prescriptions.filter((item) => item.statut === 'Active').length
     const renewCount = prescriptions.filter((item) => item.statut === 'À renouveler').length
     const linkedConsultations = new Set(prescriptions.map((item) => item.consultationId)).size
 
-    return [
-      {
-        label: 'Total prescriptions',
-        value: String(prescriptions.length),
-        note: 'ordonnances enregistrées',
-        icon: 'prescriptions',
-        tone: 'peach',
-        trend: `${activeCount} active${activeCount > 1 ? 's' : ''}`,
-      },
-      {
-        label: 'Traitements actifs',
-        value: String(activeCount),
-        note: 'en cours de suivi',
-        icon: 'valider',
-        tone: 'mint',
-        trend: 'Suivi actif',
-      },
-      {
-        label: 'À renouveler',
-        value: String(renewCount),
-        note: 'validation médecin requise',
-        icon: 'alerte',
-        tone: 'lavender',
-        trend: renewCount > 0 ? 'Attention' : 'À jour',
-      },
-      {
-        label: 'Consultations liées',
-        value: String(linkedConsultations),
-        note: `sur ${consultations.length} consultations`,
-        icon: 'consultations',
-        tone: 'blue',
-        trend: 'Reliées',
-      },
-    ]
-  }, [prescriptions, consultations.length])
+    return {
+      total: prescriptions.length,
+      activeCount,
+      renewCount,
+      linkedConsultations,
+    }
+  }, [prescriptions])
 
   const normalizedPatientFilter = patientFilter.trim()
 
@@ -163,6 +133,13 @@ function Prescriptions({
       return true
     })
   }, [prescriptions, selectedStatus, normalizedPatientFilter, consultationsMap])
+
+  const totalPages = Math.max(1, Math.ceil(filteredPrescriptions.length / PAGE_SIZE))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedPrescriptions = filteredPrescriptions.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE,
+  )
 
   const handleOpenCreate = () => {
     setEditingPrescription(null)
@@ -197,12 +174,13 @@ function Prescriptions({
     }
     setIsFormOpen(false)
     setEditingPrescription(null)
+    setCurrentPage(1)
   }
 
   const handleRequestDelete = async (prescription) => {
     const consultation = consultationsMap.get(prescription.consultationId)
     const confirmed = await confirm({
-      eyebrow: 'CONFIRMATION DE SUPPRESSION',
+      eyebrow: 'Confirmation de suppression',
       title: 'Supprimer cette prescription ?',
       message: `Cette action est irréversible. La prescription liée à la consultation ${prescription.consultationId} sera définitivement retirée.`,
       details: `${prescription.id} · ${prescription.medicament}${
@@ -237,12 +215,9 @@ function Prescriptions({
             <span className="date-indicator" />
             {formattedDate}
           </div>
-          <h1>
-            Prescriptions <span className="heading-period">.</span>
-          </h1>
+          <h1>Prescriptions</h1>
           <p className="page-subtitle">
-            Consultez, ajoutez, modifiez, imprimez et supprimez les prescriptions liées aux
-            consultations.
+            Rédigez, suivez, modifiez et imprimez les ordonnances liées aux consultations.
           </p>
         </div>
         <button className="btn btn-primary" type="button" onClick={handleOpenCreate}>
@@ -251,35 +226,43 @@ function Prescriptions({
         </button>
       </div>
 
-      <section aria-labelledby="prescriptions-stats-title" className="overview-section">
-        <div className="section-heading">
-          <div>
-            <h2 id="prescriptions-stats-title">Suivi des ordonnances</h2>
-            <p>Synthèse en temps réel des prescriptions liées aux consultations</p>
-          </div>
+      <div className="summary-bar" aria-label="Synthèse des ordonnances">
+        <div className="summary-metric">
+          <strong>{summary.total}</strong>
+          <span>ordonnances enregistrées</span>
         </div>
-        <div className="metrics-grid">
-          {stats.map((metric) => (
-            <MetricCard key={metric.label} {...metric} />
-          ))}
+        <div className="summary-metric">
+          <strong>{summary.activeCount}</strong>
+          <span>traitements actifs</span>
         </div>
-      </section>
+        <div className="summary-metric">
+          <strong>{summary.renewCount}</strong>
+          <span>à renouveler</span>
+        </div>
+        <div className="summary-metric">
+          <strong>{summary.linkedConsultations}</strong>
+          <span>consultations associées</span>
+        </div>
+      </div>
 
-      <section className="panel prescriptions-panel" aria-labelledby="prescriptions-list-title">
-        <div className="panel-header prescriptions-panel-header">
+      <section className="panel panel-flush" aria-labelledby="prescriptions-list-title">
+        <div className="panel-header">
           <div>
-            <div className="eyebrow">GESTION DES PRESCRIPTIONS</div>
+            <div className="eyebrow">Suivi pharmaceutique</div>
             <h2 id="prescriptions-list-title">Liste des prescriptions</h2>
           </div>
 
-          <div className="prescriptions-filters">
+          <div className="filters-toolbar">
             <label className="filter-search-wrap">
-              <Icon name="recherche" size={15} />
+              <Icon name="recherche" size={16} />
               <input
                 type="text"
                 value={patientFilter}
-                onChange={(event) => setPatientFilter(event.target.value)}
-                placeholder="Nom du patient, ID ou consultation..."
+                onChange={(event) => {
+                  setPatientFilter(event.target.value)
+                  setCurrentPage(1)
+                }}
+                placeholder="Patient, ID ou consultation..."
                 aria-label="Filtrer par nom du patient, identifiant ou consultation"
               />
               {patientFilter && (
@@ -287,19 +270,25 @@ function Prescriptions({
                   className="input-clear-btn"
                   type="button"
                   aria-label="Effacer la recherche patient"
-                  onClick={() => setPatientFilter('')}
+                  onClick={() => {
+                    setPatientFilter('')
+                    setCurrentPage(1)
+                  }}
                 >
-                  <Icon name="fermer" size={12} />
+                  <Icon name="fermer" size={13} />
                 </button>
               )}
             </label>
 
             <label className="filter-select-wrap">
-              <Icon name="filtre" size={15} />
+              <Icon name="filtre" size={16} />
               <select
                 aria-label="Filtrer par statut"
                 value={selectedStatus}
-                onChange={(event) => setSelectedStatus(event.target.value)}
+                onChange={(event) => {
+                  setSelectedStatus(event.target.value)
+                  setCurrentPage(1)
+                }}
               >
                 <option value="all">Tous les statuts</option>
                 {PRESCRIPTION_STATUSES.map((status) => (
@@ -310,30 +299,30 @@ function Prescriptions({
               </select>
             </label>
 
-            {(patientFilter || selectedStatus !== 'all') && (
-              <button
-                className="text-button reset-filter-btn"
-                type="button"
-                onClick={() => {
-                  setPatientFilter('')
-                  setSelectedStatus('all')
-                  notify({
-                    tone: 'info',
-                    icon: 'filtre',
-                    title: 'Filtres réinitialisés',
-                    message: 'Toutes les prescriptions sont de nouveau affichées.',
-                    record: false,
-                  })
-                }}
-              >
-                Réinitialiser
-              </button>
-            )}
+            <button
+              className="text-button"
+              type="button"
+              disabled={!hasActiveFilters}
+              onClick={() => {
+                setPatientFilter('')
+                setSelectedStatus('all')
+                setCurrentPage(1)
+                notify({
+                  tone: 'info',
+                  icon: 'filtre',
+                  title: 'Filtres réinitialisés',
+                  message: 'Toutes les prescriptions sont de nouveau affichées.',
+                  record: false,
+                })
+              }}
+            >
+              Réinitialiser
+            </button>
           </div>
         </div>
 
         <div className="table-scroll">
-          <table className="consultations-table prescriptions-table">
+          <table className="sih-table">
             <thead>
               <tr>
                 <th scope="col">Médicament</th>
@@ -347,21 +336,17 @@ function Prescriptions({
               </tr>
             </thead>
             <tbody>
-              {filteredPrescriptions.map((prescription) => {
+              {paginatedPrescriptions.map((prescription) => {
                 const consultation = consultationsMap.get(prescription.consultationId)
                 return (
                   <tr key={prescription.id}>
                     <td>
-                      <div className="medication-cell">
-                        <strong>{prescription.medicament}</strong>
-                        <small>{prescription.id}</small>
-                      </div>
+                      <div className="cell-primary">{prescription.medicament}</div>
+                      <span className="cell-secondary">{prescription.id}</span>
                     </td>
                     <td>
                       <div className="patient-cell">
-                        <span
-                          className={`patient-avatar avatar-${consultation?.tone || 'blue'}`}
-                        >
+                        <span className="patient-avatar">
                           {consultation?.initials || 'CS'}
                         </span>
                         <span className="patient-info">
@@ -372,20 +357,17 @@ function Prescriptions({
                         </span>
                       </div>
                     </td>
-                    <td className="posologie-cell">
-                      <div className="posologie-text" title={prescription.posologie}>
+                    <td className="table-cell-wrap">
+                      <div className="cell-primary" title={prescription.posologie}>
                         {prescription.posologie}
                       </div>
-                      <small className="posologie-duree">Durée : {prescription.duree}</small>
+                      <span className="cell-secondary">Durée : {prescription.duree}</span>
                     </td>
                     <td className="appointment-date">
                       {formatPrescriptionDate(prescription.datePrescription)}
                     </td>
                     <td>
-                      <span className={`status ${getStatusClass(prescription.statut)}`}>
-                        <span />
-                        {prescription.statut}
-                      </span>
+                      <StatusBadge label={prescription.statut} />
                     </td>
                     <td className="actions-col">
                       <div className="row-actions">
@@ -396,7 +378,7 @@ function Prescriptions({
                           aria-label={`Consulter ${prescription.medicament}`}
                           onClick={() => setViewingPrescription(prescription)}
                         >
-                          <Icon name="oeil" size={15} />
+                          <Icon name="oeil" size={16} />
                         </button>
                         <button
                           className="row-action-btn"
@@ -405,7 +387,7 @@ function Prescriptions({
                           aria-label={`Imprimer ${prescription.medicament}`}
                           onClick={() => handlePrint(prescription)}
                         >
-                          <Icon name="imprimer" size={15} />
+                          <Icon name="imprimer" size={16} />
                         </button>
                         <button
                           className="row-action-btn"
@@ -414,7 +396,7 @@ function Prescriptions({
                           aria-label={`Modifier ${prescription.medicament}`}
                           onClick={() => handleOpenEdit(prescription)}
                         >
-                          <Icon name="editer" size={15} />
+                          <Icon name="editer" size={16} />
                         </button>
                         <button
                           className="row-action-btn is-danger"
@@ -423,7 +405,7 @@ function Prescriptions({
                           aria-label={`Supprimer ${prescription.medicament}`}
                           onClick={() => handleRequestDelete(prescription)}
                         >
-                          <Icon name="supprimer" size={15} />
+                          <Icon name="supprimer" size={16} />
                         </button>
                       </div>
                     </td>
@@ -434,10 +416,12 @@ function Prescriptions({
           </table>
 
           {filteredPrescriptions.length === 0 && (
-            <div className="empty-search">
-              {hasActiveFilters
-                ? 'Aucune prescription ne correspond aux critères saisis.'
-                : 'Aucune prescription enregistrée pour le moment.'}
+            <div className="empty-state-box">
+              <p>
+                {hasActiveFilters
+                  ? 'Aucune prescription ne correspond aux critères saisis.'
+                  : 'Aucune prescription enregistrée pour le moment.'}
+              </p>
             </div>
           )}
         </div>
@@ -446,12 +430,13 @@ function Prescriptions({
           <span>
             {filteredPrescriptions.length} prescription
             {filteredPrescriptions.length > 1 ? 's' : ''}
-            {hasActiveFilters ? ' trouvée' : ' affichée'}
-            {filteredPrescriptions.length > 1 ? 's' : ''}
+            {hasActiveFilters ? ` sur ${prescriptions.length}` : ''}
           </span>
-          <span className="table-footer-date">
-            Synchronisation locale active · Prêt pour l’API
-          </span>
+          <Pagination
+            currentPage={safePage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
+          />
         </div>
       </section>
 
