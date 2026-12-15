@@ -8,19 +8,19 @@ function UserModal({ user, users, isCurrentUser, onSave, onClose }) {
   const isEditing = Boolean(user)
   const [initialForm] = useState(() => ({
     nom: user?.nom ?? '',
-    email: user?.email ?? '',
     role: user?.role ?? 'Secrétaire',
     motDePasse: '',
   }))
   const [form, setForm] = useState(initialForm)
   const [errors, setErrors] = useState({})
+  const [isSaving, setIsSaving] = useState(false)
 
   const isDirty = Object.keys(initialForm).some(
     (key) => String(form[key] ?? '') !== String(initialForm[key] ?? ''),
   )
 
   const handleRequestClose = useCallback(async () => {
-    if (isConfirmOpen) return
+    if (isConfirmOpen || isSaving) return
     if (!isDirty) {
       onClose()
       return
@@ -38,7 +38,7 @@ function UserModal({ user, users, isCurrentUser, onSave, onClose }) {
     if (confirmed) {
       onClose()
     }
-  }, [isConfirmOpen, isDirty, confirm, onClose])
+  }, [isConfirmOpen, isDirty, isSaving, confirm, onClose])
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -55,23 +55,31 @@ function UserModal({ user, users, isCurrentUser, onSave, onClose }) {
     setErrors((prev) => ({ ...prev, [field]: '' }))
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    const email = form.email.trim().toLowerCase()
+    const nomUtilisateur = form.nom.trim()
     const nextErrors = {}
 
-    if (!form.nom.trim()) {
-      nextErrors.nom = 'Le nom complet est requis.'
-    }
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
-      nextErrors.email = 'Veuillez saisir une adresse courriel valide.'
+    if (!nomUtilisateur) {
+      nextErrors.nom = 'Le nom d’utilisateur est requis.'
+    } else if (nomUtilisateur.length > 50) {
+      nextErrors.nom = 'Le nom d’utilisateur ne peut pas dépasser 50 caractères.'
     } else if (
-      users.some((item) => item.email.toLowerCase() === email && item.id !== user?.id)
+      users.some(
+        (item) =>
+          item.nom.toLocaleLowerCase('fr') === nomUtilisateur.toLocaleLowerCase('fr') &&
+          item.id !== user?.id,
+      )
     ) {
-      nextErrors.email = 'Cette adresse courriel est déjà utilisée.'
+      nextErrors.nom = 'Ce nom d’utilisateur est déjà utilisé.'
     }
-    if ((!isEditing || form.motDePasse) && (form.motDePasse.length < 6 || !form.motDePasse.trim())) {
+    if (
+      (!isEditing || form.motDePasse) &&
+      (form.motDePasse.length < 6 || !form.motDePasse.trim())
+    ) {
       nextErrors.motDePasse = 'Le mot de passe doit contenir au moins 6 caractères.'
+    } else if (form.motDePasse.length > 100) {
+      nextErrors.motDePasse = 'Le mot de passe ne peut pas dépasser 100 caractères.'
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -85,12 +93,21 @@ function UserModal({ user, users, isCurrentUser, onSave, onClose }) {
       return
     }
 
-    onSave({
-      nom: form.nom.trim(),
-      email,
-      role: isCurrentUser ? user.role : form.role,
-      ...(form.motDePasse && { motDePasse: form.motDePasse }),
-    })
+    if (isEditing && !isDirty) {
+      onClose()
+      return
+    }
+
+    setIsSaving(true)
+    try {
+      await onSave({
+        nom: nomUtilisateur,
+        role: isCurrentUser ? user.role : form.role,
+        ...(form.motDePasse && { motDePasse: form.motDePasse }),
+      })
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -131,32 +148,20 @@ function UserModal({ user, users, isCurrentUser, onSave, onClose }) {
 
             <div className="form-field">
               <label htmlFor="user-nom">
-                Nom complet <span className="required-mark">*</span>
+                Nom d’utilisateur <span className="required-mark">*</span>
               </label>
               <input
                 id="user-nom"
                 type="text"
-                placeholder="Ex. Marie Joseph"
+                maxLength={50}
+                autoComplete="username"
+                placeholder="Ex. med"
                 value={form.nom}
                 onChange={(event) => handleChange('nom', event.target.value)}
                 aria-invalid={Boolean(errors.nom)}
+                disabled={isSaving}
               />
               {errors.nom && <span className="form-error">{errors.nom}</span>}
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="user-email">
-                Adresse courriel <span className="required-mark">*</span>
-              </label>
-              <input
-                id="user-email"
-                type="email"
-                placeholder="nom@caresync.ht"
-                value={form.email}
-                onChange={(event) => handleChange('email', event.target.value)}
-                aria-invalid={Boolean(errors.email)}
-              />
-              {errors.email && <span className="form-error">{errors.email}</span>}
             </div>
           </section>
 
@@ -171,7 +176,7 @@ function UserModal({ user, users, isCurrentUser, onSave, onClose }) {
                 id="user-role"
                 value={form.role}
                 onChange={(event) => handleChange('role', event.target.value)}
-                disabled={isCurrentUser}
+                disabled={isCurrentUser || isSaving}
               >
                 {ROLES.map((role) => (
                   <option key={role} value={role}>
@@ -193,22 +198,29 @@ function UserModal({ user, users, isCurrentUser, onSave, onClose }) {
                 id="user-password"
                 type="password"
                 autoComplete="new-password"
+                maxLength={100}
                 placeholder={isEditing ? 'Laisser vide pour conserver l’actuel' : '6 caractères minimum'}
                 value={form.motDePasse}
                 onChange={(event) => handleChange('motDePasse', event.target.value)}
                 aria-invalid={Boolean(errors.motDePasse)}
+                disabled={isSaving}
               />
               {errors.motDePasse && <span className="form-error">{errors.motDePasse}</span>}
             </div>
           </section>
 
           <div className="modal-actions">
-            <button className="btn btn-secondary" type="button" onClick={handleRequestClose}>
+            <button
+              className="btn btn-secondary"
+              type="button"
+              onClick={handleRequestClose}
+              disabled={isSaving}
+            >
               Annuler
             </button>
-            <button className="btn btn-primary" type="submit">
+            <button className="btn btn-primary" type="submit" disabled={isSaving}>
               <Icon name="valider" size={16} />
-              {isEditing ? 'Enregistrer' : 'Créer le compte'}
+              {isSaving ? 'Enregistrement…' : isEditing ? 'Enregistrer' : 'Créer le compte'}
             </button>
           </div>
         </form>

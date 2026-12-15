@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { usePopup } from '../context/popupContext.js'
+import { getConsultations, mapConsultationRecord } from '../api/consultationApi.js'
 import {
-  PRESCRIPTION_STATUSES,
-  formatPrescriptionDate,
-} from '../data/prescriptionsData.js'
+  createPrescription,
+  deletePrescription,
+  getPrescriptions,
+  updatePrescription,
+} from '../api/prescriptionApi.js'
+import { formatPrescriptionDate } from '../data/prescriptionsData.js'
+import { canManageRecords } from '../data/usersData.js'
 import Icon from './Icon.jsx'
 import Pagination from './Pagination.jsx'
 import PrescriptionDetailModal from './PrescriptionDetailModal.jsx'
 import PrescriptionModal from './PrescriptionModal.jsx'
 import PrescriptionPrintSheet from './PrescriptionPrintSheet.jsx'
-import StatusBadge from './StatusBadge.jsx'
 
 const PAGE_SIZE = 6
 
@@ -48,22 +52,68 @@ function matchesPatientQuery(consultation, consultationId, query) {
   )
 }
 
-function Prescriptions({
-  prescriptions,
-  consultations,
-  onAddPrescription,
-  onUpdatePrescription,
-  onDeletePrescription,
-  formattedDate,
-}) {
+function Prescriptions({ currentUser, formattedDate }) {
   const { notify, confirm } = usePopup()
+  const canManagePrescriptions = canManageRecords(currentUser)
+  const [prescriptions, setPrescriptions] = useState([])
+  const [consultations, setConsultations] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [reloadCount, setReloadCount] = useState(0)
   const [patientFilter, setPatientFilter] = useState('')
-  const [selectedStatus, setSelectedStatus] = useState('all')
   const [currentPage, setCurrentPage] = useState(1)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingPrescription, setEditingPrescription] = useState(null)
   const [viewingPrescription, setViewingPrescription] = useState(null)
   const [printingPrescription, setPrintingPrescription] = useState(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.allSettled([
+      getPrescriptions(controller.signal),
+      getConsultations(controller.signal),
+    ]).then(([prescriptionResult, consultationResult]) => {
+      if (controller.signal.aborted) return
+
+      const errors = []
+      if (prescriptionResult.status === 'fulfilled') {
+        const duplicateCounts = new Map()
+        prescriptionResult.value.forEach((record) => {
+          const key = `${record.no_consultation}\u0000${record.prescription}`
+          duplicateCounts.set(key, (duplicateCounts.get(key) || 0) + 1)
+        })
+        const occurrences = new Map()
+        setPrescriptions(
+          prescriptionResult.value.map((record) => {
+            const key = `${record.no_consultation}\u0000${record.prescription}`
+            const occurrence = (occurrences.get(key) || 0) + 1
+            occurrences.set(key, occurrence)
+            return {
+              id: `${record.no_consultation}:${encodeURIComponent(record.prescription)}:${occurrence}`,
+              consultationId: String(record.no_consultation),
+              texte: record.prescription,
+              duplicateCount: duplicateCounts.get(key),
+            }
+          }),
+        )
+      } else {
+        setPrescriptions([])
+        errors.push(`Prescriptions : ${prescriptionResult.reason.message}`)
+      }
+
+      if (consultationResult.status === 'fulfilled') {
+        setConsultations(consultationResult.value.map((record) => mapConsultationRecord(record)))
+      } else {
+        setConsultations([])
+        errors.push(`Consultations : ${consultationResult.reason.message}`)
+      }
+
+      setLoadError(errors.join(' · '))
+      setIsLoading(false)
+    })
+
+    return () => controller.abort()
+  }, [reloadCount])
 
   const consultationsMap = useMemo(
     () => new Map(consultations.map((item) => [item.id, item])),
@@ -80,7 +130,7 @@ function Prescriptions({
         tone: 'info',
         icon: 'imprimer',
         title: 'Impression préparée',
-        message: `L’ordonnance ${currentPrint.id} (${currentPrint.medicament}) a été envoyée à l’impression.`,
+        message: `La prescription de la consultation #${currentPrint.consultationId} a été envoyée à l’impression.`,
       })
     }
 
@@ -96,14 +146,10 @@ function Prescriptions({
   }, [printingPrescription, notify])
 
   const summary = useMemo(() => {
-    const activeCount = prescriptions.filter((item) => item.statut === 'Active').length
-    const renewCount = prescriptions.filter((item) => item.statut === 'À renouveler').length
     const linkedConsultations = new Set(prescriptions.map((item) => item.consultationId)).size
 
     return {
       total: prescriptions.length,
-      activeCount,
-      renewCount,
       linkedConsultations,
     }
   }, [prescriptions])
@@ -112,10 +158,6 @@ function Prescriptions({
 
   const filteredPrescriptions = useMemo(() => {
     return prescriptions.filter((prescription) => {
-      if (selectedStatus !== 'all' && prescription.statut !== selectedStatus) {
-        return false
-      }
-
       const consultation = consultationsMap.get(prescription.consultationId)
 
       if (normalizedPatientFilter) {
@@ -124,7 +166,8 @@ function Prescriptions({
             consultation,
             prescription.consultationId,
             normalizedPatientFilter,
-          )
+          ) &&
+          !matchesPrefixFields([prescription.texte], normalizedPatientFilter)
         ) {
           return false
         }
@@ -132,7 +175,7 @@ function Prescriptions({
 
       return true
     })
-  }, [prescriptions, selectedStatus, normalizedPatientFilter, consultationsMap])
+  }, [prescriptions, normalizedPatientFilter, consultationsMap])
 
   const totalPages = Math.max(1, Math.ceil(filteredPrescriptions.length / PAGE_SIZE))
   const safePage = Math.min(currentPage, totalPages)
@@ -147,6 +190,16 @@ function Prescriptions({
   }
 
   const handleOpenEdit = (prescription) => {
+    if (!canManagePrescriptions) return
+    if (prescription.duplicateCount > 1) {
+      notify({
+        tone: 'error',
+        title: 'Modification indisponible',
+        message:
+          'L’API ne fournit pas d’identifiant unique pour des prescriptions identiques; supprimez-les puis recréez l’entrée souhaitée.',
+      })
+      return
+    }
     setViewingPrescription(null)
     setEditingPrescription(prescription)
     setIsFormOpen(true)
@@ -156,34 +209,62 @@ function Prescriptions({
     setPrintingPrescription(prescription)
   }
 
-  const handleSave = (payload) => {
+  const handleSave = async (payload) => {
+    if (editingPrescription && !canManagePrescriptions) {
+      throw new Error('Seul un administrateur peut modifier une prescription.')
+    }
+    const duplicate = prescriptions.some(
+      (item) =>
+        item.consultationId === payload.consultationId &&
+        item.texte === payload.texte &&
+        item.id !== editingPrescription?.id,
+    )
+    if (duplicate) {
+      throw new Error(
+        'Une prescription identique existe déjà pour cette consultation. Modifiez le texte ou choisissez une autre consultation.',
+      )
+    }
+
     if (editingPrescription) {
-      onUpdatePrescription(editingPrescription.id, payload)
+      await updatePrescription(
+        editingPrescription.consultationId,
+        editingPrescription.texte,
+        payload.texte,
+      )
       notify({
         tone: 'success',
         title: 'Prescription mise à jour',
-        message: `${payload.medicament} (${editingPrescription.id}) a été enregistrée.`,
+        message: `La prescription de la consultation #${editingPrescription.consultationId} a été modifiée.`,
       })
     } else {
-      const created = onAddPrescription(payload)
+      await createPrescription({
+        no_consultation: Number(payload.consultationId),
+        prescription: payload.texte,
+      })
       notify({
         tone: 'success',
         title: 'Prescription enregistrée',
-        message: `${created.medicament} (${created.id}) a été ajoutée.`,
+        message: `La prescription de la consultation #${payload.consultationId} a été ajoutée.`,
       })
     }
+    setLoadError('')
+    setIsLoading(true)
+    setReloadCount((count) => count + 1)
     setIsFormOpen(false)
     setEditingPrescription(null)
     setCurrentPage(1)
   }
 
   const handleRequestDelete = async (prescription) => {
+    if (!canManagePrescriptions) return
     const consultation = consultationsMap.get(prescription.consultationId)
     const confirmed = await confirm({
       eyebrow: 'Confirmation de suppression',
       title: 'Supprimer cette prescription ?',
-      message: `Cette action est irréversible. La prescription liée à la consultation ${prescription.consultationId} sera définitivement retirée.`,
-      details: `${prescription.id} · ${prescription.medicament}${
+      message: prescription.duplicateCount > 1
+        ? `Cette action est irréversible. L’API ne distingue pas les doublons identiques : les ${prescription.duplicateCount} occurrences seront supprimées ensemble.`
+        : 'Cette action est irréversible. La prescription sera définitivement retirée.',
+      details: `Consultation #${prescription.consultationId}${
         consultation?.patientName ? ` · ${consultation.patientName}` : ''
       }`,
       confirmLabel: 'Supprimer définitivement',
@@ -193,19 +274,33 @@ function Prescriptions({
     })
     if (!confirmed) return
 
-    onDeletePrescription(prescription.id)
-    if (viewingPrescription?.id === prescription.id) {
-      setViewingPrescription(null)
+    try {
+      await deletePrescription(prescription.consultationId, prescription.texte)
+      setLoadError('')
+      setIsLoading(true)
+      setReloadCount((count) => count + 1)
+      if (viewingPrescription?.id === prescription.id) {
+        setViewingPrescription(null)
+      }
+      notify({
+        tone: 'success',
+        icon: 'supprimer',
+        title: 'Prescription supprimée',
+        message: prescription.duplicateCount > 1
+          ? `${prescription.duplicateCount} prescriptions identiques ont été supprimées.`
+          : `La prescription de la consultation #${prescription.consultationId} a été supprimée.`,
+      })
+    } catch (error) {
+      setLoadError(error.message)
+      notify({
+        tone: 'error',
+        title: 'Suppression impossible',
+        message: error.message,
+      })
     }
-    notify({
-      tone: 'warning',
-      icon: 'supprimer',
-      title: 'Prescription supprimée',
-      message: `La prescription ${prescription.id} (${prescription.medicament}) a été supprimée.`,
-    })
   }
 
-  const hasActiveFilters = Boolean(normalizedPatientFilter) || selectedStatus !== 'all'
+  const hasActiveFilters = Boolean(normalizedPatientFilter)
 
   return (
     <>
@@ -217,27 +312,52 @@ function Prescriptions({
           </div>
           <h1>Prescriptions</h1>
           <p className="page-subtitle">
-            Rédigez, suivez, modifiez et imprimez les ordonnances liées aux consultations.
+            Prescriptions enregistrées dans la base et rattachées à une consultation.
           </p>
         </div>
-        <button className="btn btn-primary" type="button" onClick={handleOpenCreate}>
+        <button
+          className="btn btn-primary"
+          type="button"
+          onClick={handleOpenCreate}
+          disabled={isLoading || consultations.length === 0}
+        >
           <Icon name="plus" size={16} />
           Nouvelle prescription
         </button>
       </div>
 
+      {loadError && (
+        <div className="module-error-banner" role="alert">
+          <div className="module-error-banner-text">
+            <Icon name="alerte" size={16} />
+            <span>Impossible de charger ou modifier les données : {loadError}</span>
+          </div>
+          <button
+            className="btn btn-secondary btn-sm"
+            type="button"
+            disabled={isLoading}
+            onClick={() => {
+              setLoadError('')
+              setIsLoading(true)
+              setReloadCount((count) => count + 1)
+            }}
+          >
+            Réessayer
+          </button>
+        </div>
+      )}
+
+      {!isLoading && !loadError && consultations.length === 0 && (
+        <div className="module-error-banner" role="status">
+          Aucune consultation n’est enregistrée dans la base. Ajoutez une consultation avant de
+          créer une prescription.
+        </div>
+      )}
+
       <div className="summary-bar" aria-label="Synthèse des ordonnances">
         <div className="summary-metric">
           <strong>{summary.total}</strong>
-          <span>ordonnances enregistrées</span>
-        </div>
-        <div className="summary-metric">
-          <strong>{summary.activeCount}</strong>
-          <span>traitements actifs</span>
-        </div>
-        <div className="summary-metric">
-          <strong>{summary.renewCount}</strong>
-          <span>à renouveler</span>
+          <span>prescriptions enregistrées</span>
         </div>
         <div className="summary-metric">
           <strong>{summary.linkedConsultations}</strong>
@@ -248,7 +368,7 @@ function Prescriptions({
       <section className="panel panel-flush" aria-labelledby="prescriptions-list-title">
         <div className="panel-header">
           <div>
-            <div className="eyebrow">Suivi pharmaceutique</div>
+            <div className="eyebrow">Base de données</div>
             <h2 id="prescriptions-list-title">Liste des prescriptions</h2>
           </div>
 
@@ -280,32 +400,12 @@ function Prescriptions({
               )}
             </label>
 
-            <label className="filter-select-wrap">
-              <Icon name="filtre" size={16} />
-              <select
-                aria-label="Filtrer par statut"
-                value={selectedStatus}
-                onChange={(event) => {
-                  setSelectedStatus(event.target.value)
-                  setCurrentPage(1)
-                }}
-              >
-                <option value="all">Tous les statuts</option>
-                {PRESCRIPTION_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-            </label>
-
             <button
               className="text-button"
               type="button"
               disabled={!hasActiveFilters}
               onClick={() => {
                 setPatientFilter('')
-                setSelectedStatus('all')
                 setCurrentPage(1)
                 notify({
                   tone: 'info',
@@ -325,24 +425,24 @@ function Prescriptions({
           <table className="sih-table">
             <thead>
               <tr>
-                <th scope="col">Médicament</th>
+                <th scope="col">Prescription</th>
                 <th scope="col">Consultation liée</th>
-                <th scope="col">Posologie & durée</th>
-                <th scope="col">Date</th>
-                <th scope="col">Statut</th>
+                <th scope="col">Date de consultation</th>
                 <th scope="col" className="actions-col">
                   Actions
                 </th>
               </tr>
             </thead>
             <tbody>
-              {paginatedPrescriptions.map((prescription) => {
+              {!isLoading && paginatedPrescriptions.map((prescription) => {
                 const consultation = consultationsMap.get(prescription.consultationId)
                 return (
                   <tr key={prescription.id}>
                     <td>
-                      <div className="cell-primary">{prescription.medicament}</div>
-                      <span className="cell-secondary">{prescription.id}</span>
+                      <div className="cell-primary">{prescription.texte}</div>
+                      <span className="cell-secondary">
+                        {prescription.texte.length}/250 caractères
+                      </span>
                     </td>
                     <td>
                       <div className="patient-cell">
@@ -352,22 +452,13 @@ function Prescriptions({
                         <span className="patient-info">
                           <strong>{consultation?.patientName || 'Patient inconnu'}</strong>
                           <small>
-                            {prescription.consultationId} · {consultation?.doctor || '—'}
+                            Consultation #{prescription.consultationId} · {consultation?.doctor || '—'}
                           </small>
                         </span>
                       </div>
                     </td>
-                    <td className="table-cell-wrap">
-                      <div className="cell-primary" title={prescription.posologie}>
-                        {prescription.posologie}
-                      </div>
-                      <span className="cell-secondary">Durée : {prescription.duree}</span>
-                    </td>
                     <td className="appointment-date">
-                      {formatPrescriptionDate(prescription.datePrescription)}
-                    </td>
-                    <td>
-                      <StatusBadge label={prescription.statut} />
+                      {formatPrescriptionDate(consultation?.dateIso)}
                     </td>
                     <td className="actions-col">
                       <div className="row-actions">
@@ -375,7 +466,7 @@ function Prescriptions({
                           className="row-action-btn"
                           type="button"
                           title="Consulter les détails"
-                          aria-label={`Consulter ${prescription.medicament}`}
+                          aria-label={`Consulter la prescription pour la consultation ${prescription.consultationId}`}
                           onClick={() => setViewingPrescription(prescription)}
                         >
                           <Icon name="oeil" size={16} />
@@ -384,29 +475,34 @@ function Prescriptions({
                           className="row-action-btn"
                           type="button"
                           title="Imprimer la prescription"
-                          aria-label={`Imprimer ${prescription.medicament}`}
+                          aria-label={`Imprimer la prescription pour la consultation ${prescription.consultationId}`}
                           onClick={() => handlePrint(prescription)}
                         >
                           <Icon name="imprimer" size={16} />
                         </button>
-                        <button
-                          className="row-action-btn"
-                          type="button"
-                          title="Modifier la prescription"
-                          aria-label={`Modifier ${prescription.medicament}`}
-                          onClick={() => handleOpenEdit(prescription)}
-                        >
-                          <Icon name="editer" size={16} />
-                        </button>
-                        <button
-                          className="row-action-btn is-danger"
-                          type="button"
-                          title="Supprimer la prescription"
-                          aria-label={`Supprimer ${prescription.medicament}`}
-                          onClick={() => handleRequestDelete(prescription)}
-                        >
-                          <Icon name="supprimer" size={16} />
-                        </button>
+                        {canManagePrescriptions && (
+                          <>
+                            <button
+                              className="row-action-btn"
+                              type="button"
+                              title="Modifier la prescription"
+                              aria-label={`Modifier la prescription pour la consultation ${prescription.consultationId}`}
+                              disabled={prescription.duplicateCount > 1}
+                              onClick={() => handleOpenEdit(prescription)}
+                            >
+                              <Icon name="editer" size={16} />
+                            </button>
+                            <button
+                              className="row-action-btn is-danger"
+                              type="button"
+                              title="Supprimer la prescription"
+                              aria-label={`Supprimer la prescription pour la consultation ${prescription.consultationId}`}
+                              onClick={() => handleRequestDelete(prescription)}
+                            >
+                              <Icon name="supprimer" size={16} />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -415,7 +511,15 @@ function Prescriptions({
             </tbody>
           </table>
 
-          {filteredPrescriptions.length === 0 && (
+          {isLoading && (
+            <div className="module-loading-state" role="status" aria-live="polite">
+              <div className="loading-row-skeleton" />
+              <div className="loading-row-skeleton" />
+              <div className="loading-row-skeleton" />
+            </div>
+          )}
+
+          {!isLoading && !loadError && filteredPrescriptions.length === 0 && (
             <div className="empty-state-box">
               <p>
                 {hasActiveFilters
@@ -457,8 +561,8 @@ function Prescriptions({
           prescription={viewingPrescription}
           consultation={consultationsMap.get(viewingPrescription.consultationId)}
           onPrint={handlePrint}
-          onEdit={handleOpenEdit}
-          onDelete={handleRequestDelete}
+          onEdit={canManagePrescriptions ? handleOpenEdit : undefined}
+          onDelete={canManagePrescriptions ? handleRequestDelete : undefined}
           onClose={() => setViewingPrescription(null)}
         />
       )}

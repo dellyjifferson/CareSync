@@ -4,7 +4,7 @@ import Icon from './Icon.jsx'
 
 const navigation = [
   { key: 'overview', label: 'Vue d’ensemble', icon: 'accueil', enabled: true },
-  { key: 'patients', label: 'Patients', icon: 'patients', enabled: false },
+  { key: 'patients', label: 'Patients', icon: 'patients', enabled: true },
   { key: 'consultations', label: 'Consultations & RDV', icon: 'consultations', enabled: true },
   { key: 'prescriptions', label: 'Prescriptions', icon: 'prescriptions', enabled: true },
   { key: 'equipe', label: 'Équipe médicale', icon: 'equipe', enabled: false },

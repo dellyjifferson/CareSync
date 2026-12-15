@@ -1,33 +1,51 @@
 import { useEffect, useState } from 'react'
 import Dashboard from './components/Dashboard.jsx'
 import Login from './components/Login.jsx'
-import { usePopup } from './context/popupContext.js'
+import WelcomePage from './components/WelcomePage.jsx'
 import {
-  generateUserId,
-  loadSessionUserId,
-  loadUsers,
-  saveSessionUserId,
-  saveUsers,
-} from './data/usersData.js'
+  createUser as createApiUser,
+  deleteUser as deleteApiUser,
+  getUsers,
+  updateUser as updateApiUser,
+} from './api/userApi.js'
+import { usePopup } from './context/popupContext.js'
 import './App.css'
 
 function App() {
   const { notify, confirm, clearHistory } = usePopup()
-  const [users, setUsers] = useState(loadUsers)
-  const [currentUserId, setCurrentUserId] = useState(loadSessionUserId)
+  const [users, setUsers] = useState([])
+  const [usersLoading, setUsersLoading] = useState(false)
+  const [usersError, setUsersError] = useState('')
+  const [usersReload, setUsersReload] = useState(0)
+  const [currentUser, setCurrentUser] = useState(null)
+  const [isLoginOpen, setIsLoginOpen] = useState(false)
 
   useEffect(() => {
-    saveUsers(users)
-  }, [users])
+    if (!currentUser?.id) return undefined
 
-  useEffect(() => {
-    saveSessionUserId(currentUserId)
-  }, [currentUserId])
+    const controller = new AbortController()
+    getUsers(controller.signal)
+      .then((records) => {
+        if (!controller.signal.aborted) setUsers(records)
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setUsers([])
+          setUsersError(error.message)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setUsersLoading(false)
+      })
 
-  const currentUser = users.find((user) => user.id === currentUserId)
+    return () => controller.abort()
+  }, [currentUser?.id, usersReload])
 
   const handleLogin = (user) => {
-    setCurrentUserId(user.id)
+    setIsLoginOpen(false)
+    setUsersLoading(true)
+    setUsersError('')
+    setCurrentUser(user)
     notify({
       tone: 'success',
       icon: 'connexion',
@@ -43,7 +61,7 @@ function App() {
       title: 'Se déconnecter ?',
       message:
         'Voulez-vous vraiment fermer votre session actuelle ? Vous devrez vous reconnecter pour accéder à CareSync.',
-      details: `${currentUser.nom} · ${currentUser.role} (${currentUser.email})`,
+      details: `${currentUser.nom} · ${currentUser.role}`,
       confirmLabel: 'Se déconnecter',
       cancelLabel: 'Annuler',
       tone: 'danger',
@@ -53,7 +71,11 @@ function App() {
 
     const userName = currentUser.nom
     clearHistory()
-    setCurrentUserId(null)
+    setCurrentUser(null)
+    setIsLoginOpen(false)
+    setUsers([])
+    setUsersError('')
+    setUsersLoading(false)
     notify({
       tone: 'info',
       icon: 'deconnexion',
@@ -63,29 +85,41 @@ function App() {
     })
   }
 
-  const handleAddUser = (payload) => {
-    const newUser = { id: generateUserId(users), ...payload }
-    setUsers((prev) => [...prev, newUser])
-    return newUser
+  const handleAddUser = async (payload) => {
+    const createdUser = await createApiUser(payload)
+    setUsers((prev) => [...prev, createdUser])
+    return createdUser
   }
 
-  const handleUpdateUser = (id, payload) => {
+  const handleUpdateUser = async (id, payload) => {
+    const updatedUser = await updateApiUser(id, payload)
     setUsers((prev) =>
-      prev.map((user) =>
-        user.id === id
-          ? { ...user, ...payload, ...(id === currentUserId ? { role: user.role } : {}) }
-          : user,
-      ),
+      prev.map((user) => (user.id === id ? updatedUser : user)),
     )
+    if (updatedUser.id === currentUser.id) {
+      setCurrentUser((user) => ({ ...user, nom: updatedUser.nom, role: updatedUser.role }))
+    }
+    return updatedUser
   }
 
-  const handleDeleteUser = (id) => {
-    if (id === currentUserId) return
+  const handleDeleteUser = async (id) => {
+    if (id === currentUser.id) return
+    await deleteApiUser(id)
     setUsers((prev) => prev.filter((user) => user.id !== id))
   }
 
+  const handleReloadUsers = () => {
+    setUsersLoading(true)
+    setUsersError('')
+    setUsersReload((count) => count + 1)
+  }
+
   if (!currentUser) {
-    return <Login users={users} onLogin={handleLogin} />
+    return isLoginOpen ? (
+      <Login onLogin={handleLogin} onBack={() => setIsLoginOpen(false)} />
+    ) : (
+      <WelcomePage onLogin={() => setIsLoginOpen(true)} />
+    )
   }
 
   return (
@@ -93,6 +127,9 @@ function App() {
       currentUser={currentUser}
       onLogout={handleLogout}
       users={users}
+      usersLoading={usersLoading}
+      usersError={usersError}
+      onReloadUsers={handleReloadUsers}
       onAddUser={handleAddUser}
       onUpdateUser={handleUpdateUser}
       onDeleteUser={handleDeleteUser}

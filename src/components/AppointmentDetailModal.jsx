@@ -6,8 +6,6 @@ import StatusBadge from './StatusBadge.jsx'
 
 function AppointmentDetailModal({
   appointment,
-  linkedConsultation,
-  onOpenConsultation,
   onCreateConsultation,
   onConfirmAppointment,
   onCancelAppointment,
@@ -25,9 +23,14 @@ function AppointmentDetailModal({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [onClose, isConfirmOpen])
 
-  const canConfirm = appointment.statut === 'En attente'
-  const canCancel = appointment.statut !== 'Annulé' && appointment.statut !== 'Terminé'
-  const canCreateConsultation = appointment.statut !== 'Annulé' && !linkedConsultation
+  const canConfirm =
+    Boolean(onConfirmAppointment) && appointment.statut === 'En attente'
+  const canCancel =
+    Boolean(onCancelAppointment) &&
+    appointment.statut !== 'Annulé' &&
+    appointment.statut !== 'Terminé'
+  const canCreateConsultation =
+    appointment.statut !== 'Annulé' && appointment.statut !== 'Terminé'
 
   return (
     <div
@@ -74,40 +77,24 @@ function AppointmentDetailModal({
             </div>
           </div>
 
-          {linkedConsultation ? (
+          {canCreateConsultation && (
             <div className="detail-relation-card">
               <div className="detail-relation-info">
-                <strong>Consultation associée · {linkedConsultation.id}</strong>
+                <strong>Préparer une consultation</strong>
                 <small>
-                  {linkedConsultation.reason} · {linkedConsultation.status}
+                  Le patient, le médecin et la date seront proposés dans le formulaire. Le rendez-vous
+                  reste enregistré localement.
                 </small>
               </div>
               <button
                 className="btn btn-secondary btn-sm"
                 type="button"
-                onClick={() => onOpenConsultation?.(linkedConsultation)}
+                onClick={() => onCreateConsultation?.(appointment)}
               >
-                <Icon name="oeil" size={14} />
-                Voir la consultation
+                <Icon name="plus" size={14} />
+                Ouvrir consultation
               </button>
             </div>
-          ) : (
-            canCreateConsultation && (
-              <div className="detail-relation-card">
-                <div className="detail-relation-info">
-                  <strong>Aucune consultation ouverte pour ce rendez-vous</strong>
-                  <small>Créez directement la consultation associée à ce patient.</small>
-                </div>
-                <button
-                  className="btn btn-secondary btn-sm"
-                  type="button"
-                  onClick={() => onCreateConsultation?.(appointment)}
-                >
-                  <Icon name="plus" size={14} />
-                  Ouvrir consultation
-                </button>
-              </div>
-            )
           )}
 
           <div className="detail-grid">
@@ -132,14 +119,16 @@ function AppointmentDetailModal({
 
         <div className="modal-actions modal-actions-split">
           <div className="modal-actions-group">
-            <button
-              className="btn btn-danger-ghost"
-              type="button"
-              onClick={() => onDelete(appointment)}
-            >
-              <Icon name="supprimer" size={15} />
-              Supprimer
-            </button>
+            {onDelete && (
+              <button
+                className="btn btn-danger-ghost"
+                type="button"
+                onClick={() => onDelete(appointment)}
+              >
+                <Icon name="supprimer" size={15} />
+                Supprimer
+              </button>
+            )}
             {canCancel && (
               <button
                 className="btn btn-secondary"
@@ -163,10 +152,16 @@ function AppointmentDetailModal({
                 Confirmer
               </button>
             )}
-            <button className="btn btn-primary" type="button" onClick={() => onEdit(appointment)}>
-              <Icon name="editer" size={15} />
-              Modifier
-            </button>
+            {onEdit && (
+              <button
+                className="btn btn-primary"
+                type="button"
+                onClick={() => onEdit(appointment)}
+              >
+                <Icon name="editer" size={15} />
+                Modifier
+              </button>
+            )}
           </div>
         </div>
       </div>

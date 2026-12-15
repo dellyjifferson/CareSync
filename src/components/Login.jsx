@@ -1,20 +1,22 @@
 import { useState } from 'react'
 import logo from '../assets/caresync.png'
 import { usePopup } from '../context/popupContext.js'
-import { findUserByCredentials } from '../data/usersData.js'
+import { authenticateUser } from '../api/authApi.js'
 import Icon from './Icon.jsx'
 
-function Login({ users, onLogin }) {
+function Login({ onLogin, onBack }) {
   const { notify } = usePopup()
-  const [email, setEmail] = useState('')
+  const [nomUtilisateur, setNomUtilisateur] = useState('')
   const [motDePasse, setMotDePasse] = useState('')
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
 
-    if (!email.trim() || !motDePasse) {
-      const message = 'Veuillez saisir votre adresse courriel et votre mot de passe.'
+    if (!nomUtilisateur.trim() || !motDePasse) {
+      const message = 'Veuillez saisir votre nom d’utilisateur et votre mot de passe.'
       setError(message)
       notify({
         tone: 'error',
@@ -25,20 +27,22 @@ function Login({ users, onLogin }) {
       return
     }
 
-    const user = findUserByCredentials(users, email, motDePasse)
-    if (!user) {
-      const message = 'Adresse courriel ou mot de passe incorrect.'
-      setError(message)
+    setIsSubmitting(true)
+    setError('')
+    try {
+      const user = await authenticateUser(nomUtilisateur.trim(), motDePasse)
+      onLogin(user)
+    } catch (loginError) {
+      setError(loginError.message)
       notify({
         tone: 'error',
         title: 'Connexion refusée',
-        message,
+        message: loginError.message,
         record: false,
       })
-      return
+    } finally {
+      setIsSubmitting(false)
     }
-
-    onLogin(user)
   }
 
   return (
@@ -55,18 +59,18 @@ function Login({ users, onLogin }) {
 
         <form className="modal-form" onSubmit={handleSubmit} noValidate>
           <div className="form-field">
-            <label htmlFor="login-email">
-              Adresse courriel <span className="required-mark">*</span>
+            <label htmlFor="login-username">
+              Nom d’utilisateur <span className="required-mark">*</span>
             </label>
             <input
-              id="login-email"
-              type="email"
+              id="login-username"
+              type="text"
               autoComplete="username"
               autoFocus
-              placeholder="nom@caresync.ht"
-              value={email}
+              placeholder="Votre nom d’utilisateur"
+              value={nomUtilisateur}
               onChange={(event) => {
-                setEmail(event.target.value)
+                setNomUtilisateur(event.target.value)
                 if (error) setError('')
               }}
               aria-invalid={Boolean(error)}
@@ -77,18 +81,31 @@ function Login({ users, onLogin }) {
             <label htmlFor="login-password">
               Mot de passe <span className="required-mark">*</span>
             </label>
-            <input
-              id="login-password"
-              type="password"
-              autoComplete="current-password"
-              placeholder="Votre mot de passe"
-              value={motDePasse}
-              onChange={(event) => {
-                setMotDePasse(event.target.value)
-                if (error) setError('')
-              }}
-              aria-invalid={Boolean(error)}
-            />
+            <div className="login-password-wrap">
+              <input
+                id="login-password"
+                type={isPasswordVisible ? 'text' : 'password'}
+                autoComplete="current-password"
+                placeholder="Votre mot de passe"
+                value={motDePasse}
+                onChange={(event) => {
+                  setMotDePasse(event.target.value)
+                  if (error) setError('')
+                }}
+                aria-invalid={Boolean(error)}
+              />
+              <button
+                className="login-password-toggle"
+                type="button"
+                aria-label={isPasswordVisible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                aria-pressed={isPasswordVisible}
+                aria-controls="login-password"
+                disabled={isSubmitting}
+                onClick={() => setIsPasswordVisible((visible) => !visible)}
+              >
+                <Icon name={isPasswordVisible ? 'oeilMasque' : 'oeil'} size={18} />
+              </button>
+            </div>
           </div>
 
           {error && (
@@ -97,9 +114,17 @@ function Login({ users, onLogin }) {
             </p>
           )}
 
-          <button className="btn btn-primary login-submit" type="submit">
+          <button className="btn btn-primary login-submit" type="submit" disabled={isSubmitting}>
             <Icon name="connexion" size={16} />
-            Se connecter
+            {isSubmitting ? 'Connexion…' : 'Se connecter'}
+          </button>
+          <button
+            className="text-button login-back"
+            type="button"
+            onClick={onBack}
+            disabled={isSubmitting}
+          >
+            Retour à l’accueil
           </button>
         </form>
       </div>

@@ -15,7 +15,17 @@ function normalizeText(value) {
     .toLocaleLowerCase('fr')
 }
 
-function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, formattedDate }) {
+function Users({
+  users,
+  currentUser,
+  isLoading,
+  error,
+  onReload,
+  onAddUser,
+  onUpdateUser,
+  onDeleteUser,
+  formattedDate,
+}) {
   const { notify, confirm } = usePopup()
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('Tous')
@@ -28,7 +38,7 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
     return users.filter((user) => {
       if (roleFilter !== 'Tous' && user.role !== roleFilter) return false
       if (!normalizedSearch) return true
-      return normalizeText(`${user.nom} ${user.email} ${user.id}`).includes(normalizedSearch)
+      return normalizeText(`${user.nom} ${user.id}`).includes(normalizedSearch)
     })
   }, [users, roleFilter, normalizedSearch])
 
@@ -56,24 +66,32 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
     setIsFormOpen(false)
   }
 
-  const handleSave = (payload) => {
-    if (editingUser) {
-      onUpdateUser(editingUser.id, payload)
+  const handleSave = async (payload) => {
+    try {
+      if (editingUser) {
+        await onUpdateUser(editingUser.id, payload)
+        notify({
+          tone: 'success',
+          title: 'Compte mis à jour',
+          message: `Le compte ${payload.nom} (${payload.role}) a été enregistré.`,
+        })
+      } else {
+        const created = await onAddUser(payload)
+        notify({
+          tone: 'success',
+          title: 'Compte créé',
+          message: `Le compte ${created.nom} (${created.role}) a été ajouté.`,
+        })
+      }
+      closeForm()
+      setCurrentPage(1)
+    } catch (saveError) {
       notify({
-        tone: 'success',
-        title: 'Compte mis à jour',
-        message: `Le compte de ${payload.nom} (${payload.role}) a été enregistré.`,
-      })
-    } else {
-      const created = onAddUser(payload)
-      notify({
-        tone: 'success',
-        title: 'Compte créé',
-        message: `Le compte de ${created.nom} (${created.role}) a été ajouté.`,
+        tone: 'error',
+        title: 'Enregistrement impossible',
+        message: saveError.message,
       })
     }
-    closeForm()
-    setCurrentPage(1)
   }
 
   const handleRequestDelete = async (user) => {
@@ -82,7 +100,7 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
       title: 'Supprimer ce compte ?',
       message:
         'Cette personne ne pourra plus se connecter à CareSync. Cette action est irréversible.',
-      details: `${user.nom} · ${user.role} (${user.email})`,
+      details: `${user.nom} · ${user.role} · ID ${user.id}`,
       confirmLabel: 'Supprimer le compte',
       cancelLabel: 'Annuler',
       tone: 'danger',
@@ -90,13 +108,21 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
     })
     if (!confirmed) return
 
-    onDeleteUser(user.id)
-    notify({
-      tone: 'warning',
-      icon: 'supprimer',
-      title: 'Compte supprimé',
-      message: `Le compte de ${user.nom} a été supprimé.`,
-    })
+    try {
+      await onDeleteUser(user.id)
+      notify({
+        tone: 'success',
+        icon: 'supprimer',
+        title: 'Compte supprimé',
+        message: `Le compte de ${user.nom} a été supprimé.`,
+      })
+    } catch (deleteError) {
+      notify({
+        tone: 'error',
+        title: 'Suppression impossible',
+        message: deleteError.message,
+      })
+    }
   }
 
   const hasFilters = Boolean(normalizedSearch) || roleFilter !== 'Tous'
@@ -114,11 +140,33 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
             Administration des comptes, des accès applicatifs et des rôles hospitaliers.
           </p>
         </div>
-        <button className="btn btn-primary" type="button" onClick={() => openForm()}>
+        <button
+          className="btn btn-primary"
+          type="button"
+          onClick={() => openForm()}
+          disabled={isLoading || Boolean(error)}
+        >
           <Icon name="plus" size={16} />
           Nouveau compte
         </button>
       </div>
+
+      {error && (
+        <div className="module-error-banner" role="alert">
+          <div className="module-error-banner-text">
+            <Icon name="alerte" size={16} />
+            <span>Impossible de charger les comptes depuis la base : {error}</span>
+          </div>
+          <button
+            className="btn btn-secondary btn-sm"
+            type="button"
+            disabled={isLoading}
+            onClick={onReload}
+          >
+            Réessayer
+          </button>
+        </div>
+      )}
 
       <div className="summary-bar" aria-label="Répartition des comptes">
         <div className="summary-metric">
@@ -156,7 +204,7 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
                   setSearch(event.target.value)
                   setCurrentPage(1)
                 }}
-                placeholder="Nom, courriel ou identifiant..."
+                placeholder="Nom d’utilisateur ou identifiant..."
                 aria-label="Rechercher un utilisateur"
               />
               {search && (
@@ -212,8 +260,8 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
           <table className="sih-table">
             <thead>
               <tr>
-                <th scope="col">Utilisateur</th>
-                <th scope="col">Identifiant</th>
+                <th scope="col">Nom d’utilisateur</th>
+                <th scope="col">ID en base</th>
                 <th scope="col">Rôle</th>
                 <th scope="col" className="actions-col">
                   Actions
@@ -233,7 +281,6 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
                             {user.nom}
                             {isCurrentUser && ' (vous)'}
                           </strong>
-                          <small>{user.email}</small>
                         </span>
                       </div>
                     </td>
@@ -274,9 +321,18 @@ function Users({ users, currentUser, onAddUser, onUpdateUser, onDeleteUser, form
             </tbody>
           </table>
 
-          {filteredUsers.length === 0 && (
+          {isLoading ? (
+            <div className="module-loading-state" role="status" aria-live="polite">
+              <div className="loading-row-skeleton" />
+              <div className="loading-row-skeleton" />
+            </div>
+          ) : !error && filteredUsers.length === 0 && (
             <div className="empty-state-box">
-              <p>Aucun compte ne correspond aux critères saisis.</p>
+              <p>
+                {hasFilters
+                  ? 'Aucun compte ne correspond aux critères saisis.'
+                  : 'Aucun compte utilisateur enregistré.'}
+              </p>
             </div>
           )}
         </div>

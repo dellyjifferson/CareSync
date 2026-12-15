@@ -1,23 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { usePopup } from '../context/popupContext.js'
 import {
   APPOINTMENT_STATUSES,
-  CONSULTATION_STATUSES,
   buildDoctorsList,
   buildPatientsList,
   findAppointmentConflicts,
   formatDateTimeLabel,
   formatEndTime,
   generateAppointmentId,
-  generateConsultationId,
   getInitials,
   getToneForId,
-  loadConsultationsState,
+  loadAppointmentsState,
   matchesQueryFields,
   parseTimeToMinutes,
   saveAppointments,
-  saveConsultations,
 } from '../data/consultationsData.js'
+import { canManageRecords } from '../data/usersData.js'
+import { getPatients } from '../api/patientApi.js'
+import { getDoctors } from '../api/doctorApi.js'
+import {
+  createConsultation,
+  deleteConsultation,
+  getConsultations,
+  mapConsultationRecord,
+  toApiConsultationPayload,
+  updateConsultation,
+} from '../api/consultationApi.js'
 import AppointmentDetailModal from './AppointmentDetailModal.jsx'
 import AppointmentModal from './AppointmentModal.jsx'
 import ConsultationDetailModal from './ConsultationDetailModal.jsx'
@@ -28,14 +36,21 @@ import StatusBadge from './StatusBadge.jsx'
 
 const PAGE_SIZE = 6
 
-function Consultations({ users, formattedDate }) {
+function Consultations({ currentUser, users, formattedDate }) {
   const { notify, confirm } = usePopup()
-  const [initialData] = useState(() => loadConsultationsState())
-  const [consultations, setConsultations] = useState(initialData.consultations)
-  const [appointments, setAppointments] = useState(initialData.appointments)
-  const [loadError, setLoadError] = useState(initialData.error)
-  const [storageError, setStorageError] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
+  const canManageConsultations = canManageRecords(currentUser)
+  const [initialAppointments] = useState(() => loadAppointmentsState())
+  const [consultations, setConsultations] = useState([])
+  const [patients, setPatients] = useState([])
+  const [patientsError, setPatientsError] = useState('')
+  const [doctors, setDoctors] = useState([])
+  const [doctorsError, setDoctorsError] = useState('')
+  const [appointments, setAppointments] = useState(initialAppointments.appointments)
+  const [loadError, setLoadError] = useState('')
+  const [storageError, setStorageError] = useState(initialAppointments.error)
+  const [isLoading, setIsLoading] = useState(true)
+  const [reloadCount, setReloadCount] = useState(0)
+  const [deletingConsultationId, setDeletingConsultationId] = useState(null)
 
   const [activeTab, setActiveTab] = useState('consultations')
   const [patientFilter, setPatientFilter] = useState('')
@@ -52,23 +67,59 @@ function Consultations({ users, formattedDate }) {
   const [editingAppointment, setEditingAppointment] = useState(null)
   const [viewingAppointment, setViewingAppointment] = useState(null)
 
-  const refreshTimerRef = useRef(null)
-
   useEffect(() => {
-    return () => {
-      if (refreshTimerRef.current) {
-        window.clearTimeout(refreshTimerRef.current)
-      }
-    }
-  }, [])
+    const controller = new AbortController()
+    Promise.allSettled([
+      getConsultations(controller.signal),
+      getPatients('', controller.signal),
+      getDoctors(controller.signal),
+    ]).then(([consultationResult, patientResult, doctorResult]) => {
+      if (controller.signal.aborted) return
 
-  const persistConsultations = (nextList) => {
-    setConsultations(nextList)
-    const ok = saveConsultations(nextList)
-    setStorageError(
-      ok ? '' : 'Impossible de sauvegarder les consultations dans le stockage local.',
-    )
-  }
+      const errors = []
+      if (consultationResult.status === 'fulfilled') {
+        setConsultations(consultationResult.value.map((record) => mapConsultationRecord(record)))
+      } else {
+        setConsultations([])
+        errors.push(`Consultations : ${consultationResult.reason.message}`)
+      }
+
+      if (patientResult.status === 'fulfilled') {
+        setPatientsError('')
+        setPatients(
+          patientResult.value.map((patient) => {
+            const name = [patient.Prenom, patient.Nom].filter(Boolean).join(' ')
+            return {
+              id: String(patient.Id_Patient),
+              nom: name,
+              initials: getInitials(name),
+              tone: getToneForId(patient.Id_Patient),
+              telephone: patient.Tel || '',
+              dossier: 'Fiche patient',
+            }
+          }),
+        )
+      } else {
+        setPatients([])
+        setPatientsError(patientResult.reason.message)
+        errors.push(`Patients : ${patientResult.reason.message}`)
+      }
+
+      if (doctorResult.status === 'fulfilled') {
+        setDoctors(doctorResult.value)
+        setDoctorsError('')
+      } else {
+        setDoctors([])
+        setDoctorsError(doctorResult.reason.message)
+        errors.push(`Médecins : ${doctorResult.reason.message}`)
+      }
+
+      setLoadError(errors.join(' · '))
+      setIsLoading(false)
+    })
+
+    return () => controller.abort()
+  }, [reloadCount])
 
   const persistAppointments = (nextList) => {
     setAppointments(nextList)
@@ -79,50 +130,24 @@ function Consultations({ users, formattedDate }) {
   }
 
   const handleReload = () => {
-    if (refreshTimerRef.current) {
-      window.clearTimeout(refreshTimerRef.current)
-    }
     setIsLoading(true)
     setLoadError('')
-    refreshTimerRef.current = window.setTimeout(() => {
-      const reloaded = loadConsultationsState()
-      setConsultations(reloaded.consultations)
+    setReloadCount((count) => count + 1)
+    if (activeTab === 'appointments') {
+      const reloaded = loadAppointmentsState()
       setAppointments(reloaded.appointments)
-      setLoadError(reloaded.error)
-      setStorageError('')
+      setStorageError(reloaded.error)
       setIsLoading(false)
-      refreshTimerRef.current = null
-    }, 200)
+    }
   }
 
-  const doctors = useMemo(() => buildDoctorsList(users), [users])
-  const patients = useMemo(
-    () => buildPatientsList(consultations, appointments),
-    [consultations, appointments],
-  )
-
-  const appointmentsById = useMemo(
-    () => new Map(appointments.map((item) => [item.id, item])),
+  const appointmentDoctors = useMemo(() => buildDoctorsList(users), [users])
+  const appointmentPatients = useMemo(
+    () => buildPatientsList([], appointments),
     [appointments],
   )
 
-  const consultationByAppointmentId = useMemo(() => {
-    const map = new Map()
-    consultations.forEach((item) => {
-      if (item.rendezVousId && !map.has(item.rendezVousId)) {
-        map.set(item.rendezVousId, item)
-      }
-    })
-    return map
-  }, [consultations])
-
   const summary = useMemo(() => {
-    const activeConsultations = consultations.filter(
-      (item) => item.status === 'En cours' || item.status === 'À venir',
-    ).length
-    const completedConsultations = consultations.filter(
-      (item) => item.status === 'Terminée',
-    ).length
     const confirmedAppointments = appointments.filter(
       (item) => item.statut === 'Confirmé',
     ).length
@@ -132,8 +157,6 @@ function Consultations({ users, formattedDate }) {
 
     return {
       totalConsultations: consultations.length,
-      activeConsultations,
-      completedConsultations,
       confirmedAppointments,
       pendingAppointments,
     }
@@ -177,17 +200,10 @@ function Consultations({ users, formattedDate }) {
         if (dateFilter && item.dateIso !== dateFilter) {
           return false
         }
-        if (statusFilter !== 'all' && item.status !== statusFilter) {
-          return false
-        }
         return true
       })
-      .sort((a, b) => {
-        const dateCmp = String(b.dateIso).localeCompare(String(a.dateIso))
-        if (dateCmp !== 0) return dateCmp
-        return (parseTimeToMinutes(b.heure) ?? 0) - (parseTimeToMinutes(a.heure) ?? 0)
-      })
-  }, [consultations, patientFilter, dateFilter, statusFilter])
+      .sort((a, b) => String(b.dateIso).localeCompare(String(a.dateIso)))
+  }, [consultations, patientFilter, dateFilter])
 
   const filteredAppointments = useMemo(() => {
     return appointments
@@ -234,52 +250,49 @@ function Consultations({ users, formattedDate }) {
   }
 
   const handleOpenEditConsultation = (consultation) => {
+    if (!canManageConsultations) return
     setViewingConsultation(null)
     setPrefillAppointment(null)
     setEditingConsultation(consultation)
     setIsConsultationFormOpen(true)
   }
 
-  const handleSaveConsultation = (payload) => {
-    const normalizedPayload = {
-      ...payload,
-      initials: payload.initials || getInitials(payload.patientName),
-      tone: payload.tone || getToneForId(payload.patientId),
-    }
+  const handleSaveConsultation = async (payload) => {
+    if (editingConsultation && !canManageConsultations) return
+    const apiPayload = toApiConsultationPayload(payload)
+    const patient = patients.find((item) => item.id === payload.patientId)
+    const savedRecord = editingConsultation
+      ? await updateConsultation(editingConsultation.id, apiPayload)
+      : await createConsultation(apiPayload)
+    const savedConsultation = mapConsultationRecord(savedRecord, patient)
 
     if (editingConsultation) {
-      const next = consultations.map((item) =>
-        item.id === editingConsultation.id ? { ...item, ...normalizedPayload } : item,
+      setConsultations((current) =>
+        current.map((item) =>
+          item.id === editingConsultation.id ? savedConsultation : item,
+        ),
       )
-      persistConsultations(next)
       notify({
         tone: 'success',
         title: 'Consultation mise à jour',
-        message: `La consultation ${editingConsultation.id} (${normalizedPayload.patientName}) a été enregistrée.`,
+        message: `La consultation #${editingConsultation.id} (${savedConsultation.patientName}) a été enregistrée.`,
       })
     } else {
-      const created = {
-        id: generateConsultationId(consultations),
-        ...normalizedPayload,
-      }
-      persistConsultations([created, ...consultations])
-
-      if (created.rendezVousId) {
-        const targetAppointment = appointmentsById.get(created.rendezVousId)
-        if (targetAppointment && targetAppointment.statut !== 'Terminé') {
-          const nextStatus = created.status === 'Terminée' ? 'Terminé' : 'Confirmé'
-          persistAppointments(
-            appointments.map((rdv) =>
-              rdv.id === created.rendezVousId ? { ...rdv, statut: nextStatus } : rdv,
-            ),
-          )
-        }
+      setConsultations((current) => [savedConsultation, ...current])
+      if (prefillAppointment && canManageConsultations) {
+        persistAppointments(
+          appointments.map((appointment) =>
+            appointment.id === prefillAppointment.id
+              ? { ...appointment, statut: 'Terminé' }
+              : appointment,
+          ),
+        )
       }
 
       notify({
         tone: 'success',
         title: 'Consultation enregistrée',
-        message: `La consultation ${created.id} pour ${created.patientName} a été ajoutée.`,
+        message: `La consultation #${savedConsultation.id} pour ${savedConsultation.patientName} a été ajoutée.`,
       })
     }
 
@@ -291,12 +304,13 @@ function Consultations({ users, formattedDate }) {
   }
 
   const handleRequestDeleteConsultation = async (consultation) => {
+    if (!canManageConsultations) return
     const confirmed = await confirm({
       eyebrow: 'Confirmation de suppression',
       title: 'Supprimer cette consultation ?',
       message:
-        'Cette action est irréversible. Le dossier de cette consultation sera définitivement supprimé.',
-      details: `${consultation.id} · ${consultation.patientName} · ${consultation.reason}`,
+        'Cette action est irréversible. Une prescription liée peut empêcher la suppression; aucune prescription ne sera supprimée automatiquement.',
+      details: `Consultation #${consultation.id} · ${consultation.patientName}`,
       confirmLabel: 'Supprimer définitivement',
       cancelLabel: 'Annuler',
       tone: 'danger',
@@ -304,16 +318,33 @@ function Consultations({ users, formattedDate }) {
     })
     if (!confirmed) return
 
-    persistConsultations(consultations.filter((item) => item.id !== consultation.id))
-    if (viewingConsultation?.id === consultation.id) {
-      setViewingConsultation(null)
+    setDeletingConsultationId(consultation.id)
+    try {
+      await deleteConsultation(consultation.id)
+      setConsultations((current) =>
+        current.filter((item) => item.id !== consultation.id),
+      )
+      if (viewingConsultation?.id === consultation.id) {
+        setViewingConsultation(null)
+      }
+      notify({
+        tone: 'success',
+        icon: 'supprimer',
+        title: 'Consultation supprimée',
+        message: `La consultation #${consultation.id} (${consultation.patientName}) a été supprimée.`,
+      })
+    } catch (error) {
+      setLoadError(error.message)
+      notify({
+        tone: 'error',
+        title: 'Suppression impossible',
+        message: error.status === 500
+          ? 'Le serveur a refusé la suppression. Une prescription peut être liée à cette consultation.'
+          : error.message,
+      })
+    } finally {
+      setDeletingConsultationId(null)
     }
-    notify({
-      tone: 'warning',
-      icon: 'supprimer',
-      title: 'Consultation supprimée',
-      message: `La consultation ${consultation.id} (${consultation.patientName}) a été supprimée.`,
-    })
   }
 
   const handleOpenCreateAppointment = () => {
@@ -322,12 +353,14 @@ function Consultations({ users, formattedDate }) {
   }
 
   const handleOpenEditAppointment = (appointment) => {
+    if (!canManageConsultations) return
     setViewingAppointment(null)
     setEditingAppointment(appointment)
     setIsAppointmentFormOpen(true)
   }
 
   const handleSaveAppointment = (payload) => {
+    if (editingAppointment && !canManageConsultations) return
     if (payload.statut !== 'Annulé') {
       const conflicts = findAppointmentConflicts(
         appointments,
@@ -381,6 +414,7 @@ function Consultations({ users, formattedDate }) {
   }
 
   const handleConfirmAppointment = (appointment) => {
+    if (!canManageConsultations) return
     const conflicts = findAppointmentConflicts(
       appointments,
       { ...appointment, statut: 'Confirmé' },
@@ -410,6 +444,7 @@ function Consultations({ users, formattedDate }) {
   }
 
   const handleRequestCancelAppointment = async (appointment) => {
+    if (!canManageConsultations) return
     const confirmed = await confirm({
       eyebrow: 'Annulation de rendez-vous',
       title: 'Annuler ce rendez-vous ?',
@@ -442,6 +477,7 @@ function Consultations({ users, formattedDate }) {
   }
 
   const handleRequestDeleteAppointment = async (appointment) => {
+    if (!canManageConsultations) return
     const confirmed = await confirm({
       eyebrow: 'Confirmation de suppression',
       title: 'Supprimer ce rendez-vous ?',
@@ -467,12 +503,10 @@ function Consultations({ users, formattedDate }) {
     })
   }
 
-  const statusOptions =
-    activeTab === 'consultations' ? CONSULTATION_STATUSES : APPOINTMENT_STATUSES
   const activeCount = activeItems.length
   const totalCount =
     activeTab === 'consultations' ? consultations.length : appointments.length
-  const activeError = loadError || storageError
+  const activeError = activeTab === 'consultations' ? loadError : storageError
 
   return (
     <>
@@ -484,7 +518,7 @@ function Consultations({ users, formattedDate }) {
           </div>
           <h1>Consultations & Rendez-vous</h1>
           <p className="page-subtitle">
-            Gestion clinique des consultations et planification des rendez-vous sans conflit.
+            Consultations synchronisées avec la base et rendez-vous gérés localement.
           </p>
         </div>
 
@@ -501,6 +535,7 @@ function Consultations({ users, formattedDate }) {
             className={`btn ${activeTab === 'consultations' ? 'btn-primary' : 'btn-secondary'}`}
             type="button"
             onClick={() => handleOpenCreateConsultation(null)}
+            disabled={isLoading}
           >
             <Icon name="plus" size={16} />
             Nouvelle consultation
@@ -517,14 +552,6 @@ function Consultations({ users, formattedDate }) {
           <strong>{summary.totalConsultations}</strong>
           <span>consultations enregistrées</span>
         </button>
-        <div className="summary-metric">
-          <strong>{summary.activeConsultations}</strong>
-          <span>en cours ou à venir</span>
-        </div>
-        <div className="summary-metric">
-          <strong>{summary.completedConsultations}</strong>
-          <span>terminées</span>
-        </div>
         <button
           type="button"
           className="summary-metric summary-metric-clickable"
@@ -648,24 +675,26 @@ function Consultations({ users, formattedDate }) {
               )}
             </label>
 
-            <label className="filter-select-wrap">
-              <Icon name="filtre" size={16} />
-              <select
-                aria-label="Filtrer par statut"
-                value={statusFilter}
-                onChange={(event) => {
-                  setStatusFilter(event.target.value)
-                  setCurrentPage(1)
-                }}
-              >
-                <option value="all">Tous les statuts</option>
-                {statusOptions.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {activeTab === 'appointments' && (
+              <label className="filter-select-wrap">
+                <Icon name="filtre" size={16} />
+                <select
+                  aria-label="Filtrer par statut"
+                  value={statusFilter}
+                  onChange={(event) => {
+                    setStatusFilter(event.target.value)
+                    setCurrentPage(1)
+                  }}
+                >
+                  <option value="all">Tous les statuts</option>
+                  {APPOINTMENT_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
             <button
               className="text-button"
@@ -691,20 +720,15 @@ function Consultations({ users, formattedDate }) {
                 <tr>
                   <th scope="col">Patient</th>
                   <th scope="col">Médecin</th>
-                  <th scope="col">Motif & diagnostic</th>
-                  <th scope="col">Date & heure</th>
-                  <th scope="col">Statut</th>
+                  <th scope="col">Diagnostic</th>
+                  <th scope="col">Date</th>
                   <th scope="col" className="actions-col">
                     Actions
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {paginatedConsultations.map((consultation) => {
-                  const linkedAppointment = consultation.rendezVousId
-                    ? appointmentsById.get(consultation.rendezVousId)
-                    : null
-                  return (
+                {paginatedConsultations.map((consultation) => (
                     <tr key={consultation.id}>
                       <td>
                         <div className="patient-cell">
@@ -714,37 +738,22 @@ function Consultations({ users, formattedDate }) {
                           <span className="patient-info">
                             <strong>{consultation.patientName}</strong>
                             <small>
-                              {consultation.patientId} · {consultation.id}
+                              Patient #{consultation.patientId} · Consultation #{consultation.id}
                             </small>
                           </span>
                         </div>
                       </td>
                       <td>{consultation.doctor}</td>
                       <td className="table-cell-wrap">
-                        <div className="cell-primary">{consultation.reason}</div>
                         <span
-                          className="cell-secondary"
-                          title={consultation.diagnostic || consultation.observations || ''}
+                          className="cell-primary"
+                          title={consultation.diagnostic}
                         >
-                          {consultation.diagnostic ||
-                            consultation.observations ||
-                            'Diagnostic en attente'}
+                          {consultation.diagnostic || 'Non renseigné'}
                         </span>
-                        {linkedAppointment && (
-                          <button
-                            type="button"
-                            className="relation-pill"
-                            onClick={() => setViewingAppointment(linkedAppointment)}
-                          >
-                            RDV · {linkedAppointment.id}
-                          </button>
-                        )}
                       </td>
                       <td className="appointment-date">
-                        {formatDateTimeLabel(consultation.dateIso, consultation.heure)}
-                      </td>
-                      <td>
-                        <StatusBadge label={consultation.status} />
+                        {formatDateTimeLabel(consultation.dateIso)}
                       </td>
                       <td className="actions-col">
                         <div className="row-actions">
@@ -757,29 +766,33 @@ function Consultations({ users, formattedDate }) {
                           >
                             <Icon name="oeil" size={16} />
                           </button>
-                          <button
-                            className="row-action-btn"
-                            type="button"
-                            title="Modifier la consultation"
-                            aria-label={`Modifier ${consultation.id}`}
-                            onClick={() => handleOpenEditConsultation(consultation)}
-                          >
-                            <Icon name="editer" size={16} />
-                          </button>
-                          <button
-                            className="row-action-btn is-danger"
-                            type="button"
-                            title="Supprimer la consultation"
-                            aria-label={`Supprimer ${consultation.id}`}
-                            onClick={() => handleRequestDeleteConsultation(consultation)}
-                          >
-                            <Icon name="supprimer" size={16} />
-                          </button>
+                          {canManageConsultations && (
+                            <>
+                              <button
+                                className="row-action-btn"
+                                type="button"
+                                title="Modifier la consultation"
+                                aria-label={`Modifier ${consultation.id}`}
+                                onClick={() => handleOpenEditConsultation(consultation)}
+                              >
+                                <Icon name="editer" size={16} />
+                              </button>
+                              <button
+                                className="row-action-btn is-danger"
+                                type="button"
+                                title="Supprimer la consultation"
+                                aria-label={`Supprimer la consultation ${consultation.id}`}
+                                disabled={deletingConsultationId === consultation.id}
+                                onClick={() => handleRequestDeleteConsultation(consultation)}
+                              >
+                                <Icon name="supprimer" size={16} />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
-                  )
-                })}
+                ))}
               </tbody>
             </table>
 
@@ -828,12 +841,11 @@ function Consultations({ users, formattedDate }) {
               </thead>
               <tbody>
                 {paginatedAppointments.map((appointment) => {
-                  const linkedConsultation = consultationByAppointmentId.get(appointment.id)
                   const canConfirm = appointment.statut === 'En attente'
                   const canCancel =
                     appointment.statut !== 'Annulé' && appointment.statut !== 'Terminé'
                   const canCreateConsultation =
-                    appointment.statut !== 'Annulé' && !linkedConsultation
+                    appointment.statut !== 'Annulé' && appointment.statut !== 'Terminé'
                   return (
                     <tr key={appointment.id}>
                       <td>
@@ -856,15 +868,6 @@ function Consultations({ users, formattedDate }) {
                           Durée : {appointment.duree || 30} min
                           {appointment.notes ? ` · ${appointment.notes}` : ''}
                         </span>
-                        {linkedConsultation && (
-                          <button
-                            type="button"
-                            className="relation-pill"
-                            onClick={() => setViewingConsultation(linkedConsultation)}
-                          >
-                            Consultation · {linkedConsultation.id}
-                          </button>
-                        )}
                       </td>
                       <td className="appointment-date">
                         {formatDateTimeLabel(appointment.dateIso, appointment.heure)} –{' '}
@@ -884,7 +887,7 @@ function Consultations({ users, formattedDate }) {
                           >
                             <Icon name="oeil" size={16} />
                           </button>
-                          {canConfirm && (
+                          {canManageConsultations && canConfirm && (
                             <button
                               className="row-action-btn"
                               type="button"
@@ -899,23 +902,25 @@ function Consultations({ users, formattedDate }) {
                             <button
                               className="row-action-btn"
                               type="button"
-                              title="Créer une consultation liée"
+                              title="Préremplir une nouvelle consultation"
                               aria-label={`Créer une consultation depuis ${appointment.id}`}
                               onClick={() => handleOpenCreateConsultation(appointment)}
                             >
                               <Icon name="plus" size={16} />
                             </button>
                           )}
-                          <button
-                            className="row-action-btn"
-                            type="button"
-                            title="Modifier le rendez-vous"
-                            aria-label={`Modifier ${appointment.id}`}
-                            onClick={() => handleOpenEditAppointment(appointment)}
-                          >
-                            <Icon name="editer" size={16} />
-                          </button>
-                          {canCancel && (
+                          {canManageConsultations && (
+                            <button
+                              className="row-action-btn"
+                              type="button"
+                              title="Modifier le rendez-vous"
+                              aria-label={`Modifier ${appointment.id}`}
+                              onClick={() => handleOpenEditAppointment(appointment)}
+                            >
+                              <Icon name="editer" size={16} />
+                            </button>
+                          )}
+                          {canManageConsultations && canCancel && (
                             <button
                               className="row-action-btn is-danger"
                               type="button"
@@ -926,15 +931,17 @@ function Consultations({ users, formattedDate }) {
                               <Icon name="annuler" size={16} />
                             </button>
                           )}
-                          <button
-                            className="row-action-btn is-danger"
-                            type="button"
-                            title="Supprimer le rendez-vous"
-                            aria-label={`Supprimer ${appointment.id}`}
-                            onClick={() => handleRequestDeleteAppointment(appointment)}
-                          >
-                            <Icon name="supprimer" size={16} />
-                          </button>
+                          {canManageConsultations && (
+                            <button
+                              className="row-action-btn is-danger"
+                              type="button"
+                              title="Supprimer le rendez-vous"
+                              aria-label={`Supprimer ${appointment.id}`}
+                              onClick={() => handleRequestDeleteAppointment(appointment)}
+                            >
+                              <Icon name="supprimer" size={16} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -979,7 +986,8 @@ function Consultations({ users, formattedDate }) {
             {activeTab === 'consultations'
               ? `consultation${activeCount > 1 ? 's' : ''}`
               : 'rendez-vous'}
-            {hasActiveFilters ? ` sur ${totalCount}` : ''} · Prévention des conflits active
+            {hasActiveFilters ? ` sur ${totalCount}` : ''}
+            {activeTab === 'appointments' ? ' · Prévention des conflits active' : ' · Données de la base'}
           </span>
           <Pagination
             currentPage={safePage}
@@ -994,8 +1002,10 @@ function Consultations({ users, formattedDate }) {
           consultation={editingConsultation}
           prefillAppointment={prefillAppointment}
           patients={patients}
+          patientsError={patientsError}
           doctors={doctors}
-          appointments={appointments}
+          doctorsError={doctorsError}
+          doctorsLoading={isLoading}
           onSave={handleSaveConsultation}
           onClose={() => {
             setIsConsultationFormOpen(false)
@@ -1008,17 +1018,9 @@ function Consultations({ users, formattedDate }) {
       {viewingConsultation && (
         <ConsultationDetailModal
           consultation={viewingConsultation}
-          linkedAppointment={
-            viewingConsultation.rendezVousId
-              ? appointmentsById.get(viewingConsultation.rendezVousId)
-              : null
-          }
-          onOpenAppointment={(rdv) => {
-            setViewingConsultation(null)
-            setViewingAppointment(rdv)
-          }}
-          onEdit={handleOpenEditConsultation}
-          onDelete={handleRequestDeleteConsultation}
+          onEdit={canManageConsultations ? handleOpenEditConsultation : undefined}
+          onDelete={canManageConsultations ? handleRequestDeleteConsultation : undefined}
+          isDeleting={deletingConsultationId === viewingConsultation.id}
           onClose={() => setViewingConsultation(null)}
         />
       )}
@@ -1027,8 +1029,9 @@ function Consultations({ users, formattedDate }) {
         <AppointmentModal
           appointment={editingAppointment}
           appointments={appointments}
-          patients={patients}
-          doctors={doctors}
+          patients={appointmentPatients}
+          doctors={appointmentDoctors}
+          canManageAppointment={canManageConsultations}
           onSave={handleSaveAppointment}
           onClose={() => {
             setIsAppointmentFormOpen(false)
@@ -1040,16 +1043,15 @@ function Consultations({ users, formattedDate }) {
       {viewingAppointment && (
         <AppointmentDetailModal
           appointment={viewingAppointment}
-          linkedConsultation={consultationByAppointmentId.get(viewingAppointment.id) || null}
-          onOpenConsultation={(consultation) => {
-            setViewingAppointment(null)
-            setViewingConsultation(consultation)
-          }}
           onCreateConsultation={handleOpenCreateConsultation}
-          onConfirmAppointment={handleConfirmAppointment}
-          onCancelAppointment={handleRequestCancelAppointment}
-          onEdit={handleOpenEditAppointment}
-          onDelete={handleRequestDeleteAppointment}
+          onConfirmAppointment={
+            canManageConsultations ? handleConfirmAppointment : undefined
+          }
+          onCancelAppointment={
+            canManageConsultations ? handleRequestCancelAppointment : undefined
+          }
+          onEdit={canManageConsultations ? handleOpenEditAppointment : undefined}
+          onDelete={canManageConsultations ? handleRequestDeleteAppointment : undefined}
           onClose={() => setViewingAppointment(null)}
         />
       )}

@@ -13,12 +13,12 @@ function PrescriptionPrintSheet({ prescription, consultation }) {
           </div>
           <div>
             <strong>CareSync · Gestion médicale</strong>
-            <p>Ordonnance médicale officielle</p>
+            <p>Prescription médicale</p>
           </div>
         </div>
         <div className="print-sheet-meta">
-          <span className="print-sheet-id">{prescription.id}</span>
-          <span>Date : {formatPrescriptionDate(prescription.datePrescription)}</span>
+          <span className="print-sheet-id">Consultation #{prescription.consultationId}</span>
+          <span>Date : {formatPrescriptionDate(consultation?.dateIso)}</span>
         </div>
       </header>
 
@@ -32,37 +32,14 @@ function PrescriptionPrintSheet({ prescription, consultation }) {
           <span className="print-info-label">Médecin prescripteur & consultation</span>
           <strong>{consultation?.doctor || 'Médecin non renseigné'}</strong>
           <small>
-            Consultation {prescription.consultationId}
-            {consultation?.reason ? ` · ${consultation.reason}` : ''}
+            Consultation #{prescription.consultationId}
           </small>
         </div>
       </div>
 
       <div className="print-rx-card">
         <div className="print-rx-badge">Rx · Prescription</div>
-        <h2>{prescription.medicament}</h2>
-
-        <div className="print-rx-grid">
-          <div>
-            <span className="print-info-label">Posologie</span>
-            <p>{prescription.posologie}</p>
-          </div>
-          <div>
-            <span className="print-info-label">Durée du traitement</span>
-            <p>{prescription.duree}</p>
-          </div>
-          <div>
-            <span className="print-info-label">Statut</span>
-            <p>{prescription.statut}</p>
-          </div>
-        </div>
-
-        {prescription.instructions && (
-          <div className="print-rx-instructions">
-            <span className="print-info-label">Instructions et recommandations</span>
-            <p>{prescription.instructions}</p>
-          </div>
-        )}
+        <p>{prescription.texte}</p>
       </div>
 
       <footer className="print-sheet-footer">
@@ -71,7 +48,7 @@ function PrescriptionPrintSheet({ prescription, consultation }) {
           <strong>{consultation?.doctor || 'Médecin prescripteur'}</strong>
         </div>
         <div className="print-legal">
-          Document généré depuis CareSync · Référence {prescription.id}
+          Document généré depuis CareSync · Consultation #{prescription.consultationId}
         </div>
       </footer>
     </section>

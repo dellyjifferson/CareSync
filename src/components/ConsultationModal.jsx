@@ -1,82 +1,59 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePopup } from '../context/popupContext.js'
 import {
-  CONSULTATION_STATUSES,
-  formatDisplayDate,
   getTodayIsoDate,
   matchesQueryFields,
 } from '../data/consultationsData.js'
 import Icon from './Icon.jsx'
 
-function createInitialForm(consultation, prefillAppointment, patients, doctors) {
-  if (consultation) {
-    return {
-      patientId: consultation.patientId,
-      patientName: consultation.patientName,
-      doctor: consultation.doctor,
-      dateIso: consultation.dateIso,
-      heure: consultation.heure || '09:00',
-      reason: consultation.reason,
-      diagnostic: consultation.diagnostic ?? '',
-      observations: consultation.observations ?? '',
-      status: consultation.status || 'À venir',
-      rendezVousId: consultation.rendezVousId ?? '',
-    }
-  }
-
-  if (prefillAppointment) {
-    return {
-      patientId: prefillAppointment.patientId,
-      patientName: prefillAppointment.patientName,
-      doctor: prefillAppointment.doctor,
-      dateIso: prefillAppointment.dateIso,
-      heure: prefillAppointment.heure || '09:00',
-      reason: prefillAppointment.motif || '',
-      diagnostic: '',
-      observations: prefillAppointment.notes || '',
-      status: 'En cours',
-      rendezVousId: prefillAppointment.id,
-    }
-  }
-
+function createInitialForm(consultation, prefillAppointment, prefillPatient, patients) {
+  const patient = patients.find(
+    (item) =>
+      item.id ===
+      (consultation?.patientId ||
+        prefillAppointment?.patientId ||
+        prefillPatient?.id),
+  ) || patients.find((item) => item.nom === prefillAppointment?.patientName) ||
+    (!consultation && !prefillAppointment && !prefillPatient ? patients[0] : null)
   return {
-    patientId: patients[0]?.id || '',
-    patientName: patients[0]?.nom || '',
-    doctor: doctors[0]?.nom || '',
-    dateIso: getTodayIsoDate(),
-    heure: '09:00',
-    reason: '',
-    diagnostic: '',
-    observations: '',
-    status: 'À venir',
-    rendezVousId: '',
+    patientId: patient?.id || '',
+    patientName: patient?.nom || prefillAppointment?.patientName || prefillPatient?.nom || '',
+    doctor: consultation?.doctor || '',
+    telephone: consultation?.telephone || patient?.telephone || '',
+    poids: consultation?.poids || '',
+    taille: consultation?.taille || '',
+    diagnostic: consultation?.diagnostic || '',
+    dateIso: consultation?.dateIso || prefillAppointment?.dateIso || getTodayIsoDate(),
   }
 }
 
 function ConsultationModal({
   consultation,
   prefillAppointment,
+  prefillPatient,
   patients,
+  patientsError,
   doctors,
-  appointments,
+  doctorsError,
+  doctorsLoading,
   onSave,
   onClose,
 }) {
   const { notify, confirm, isConfirmOpen } = usePopup()
   const isEditing = Boolean(consultation)
   const [initialForm] = useState(() =>
-    createInitialForm(consultation, prefillAppointment, patients, doctors),
+    createInitialForm(consultation, prefillAppointment, prefillPatient, patients),
   )
   const [form, setForm] = useState(initialForm)
   const [errors, setErrors] = useState({})
+  const [isSaving, setIsSaving] = useState(false)
+  const [submitError, setSubmitError] = useState('')
 
   const initialPatient = patients.find((item) => item.id === initialForm.patientId)
   const [patientQuery, setPatientQuery] = useState(
     initialPatient
       ? `${initialPatient.nom} (${initialPatient.id})`
-      : initialForm.patientName
-        ? `${initialForm.patientName} (${initialForm.patientId})`
-        : '',
+      : initialForm.patientName,
   )
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false)
   const blurTimeoutRef = useRef(null)
@@ -94,7 +71,7 @@ function ConsultationModal({
   )
 
   const handleRequestClose = useCallback(async () => {
-    if (isConfirmOpen) return
+    if (isConfirmOpen || isSaving) return
     if (!isDirty) {
       onClose()
       return
@@ -112,7 +89,7 @@ function ConsultationModal({
     if (confirmed) {
       onClose()
     }
-  }, [isConfirmOpen, isDirty, confirm, onClose])
+  }, [isConfirmOpen, isDirty, isSaving, confirm, onClose])
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -142,17 +119,9 @@ function ConsultationModal({
       .slice(0, 8)
   }, [patients, patientQuery, selectedPatient])
 
-  const availableAppointments = useMemo(() => {
-    return appointments.filter((rdv) => {
-      if (rdv.id === form.rendezVousId) return true
-      if (rdv.statut === 'Annulé') return false
-      if (form.patientId && rdv.patientId !== form.patientId) return false
-      return true
-    })
-  }, [appointments, form.patientId, form.rendezVousId])
-
   const handleChange = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }))
+    setSubmitError('')
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: '' }))
     }
@@ -162,7 +131,12 @@ function ConsultationModal({
     setPatientQuery(value)
     setIsSuggestionsOpen(true)
     if (form.patientId) {
-      setForm((prev) => ({ ...prev, patientId: '', patientName: '', rendezVousId: '' }))
+      setForm((prev) => ({
+        ...prev,
+        patientId: '',
+        patientName: '',
+        telephone: '',
+      }))
     }
   }
 
@@ -171,11 +145,7 @@ function ConsultationModal({
       ...prev,
       patientId: patient.id,
       patientName: patient.nom,
-      rendezVousId:
-        prev.rendezVousId &&
-        appointments.some((rdv) => rdv.id === prev.rendezVousId && rdv.patientId === patient.id)
-          ? prev.rendezVousId
-          : '',
+      telephone: patient.telephone,
     }))
     if (errors.patientId) {
       setErrors((prev) => ({ ...prev, patientId: '' }))
@@ -184,31 +154,7 @@ function ConsultationModal({
     setIsSuggestionsOpen(false)
   }
 
-  const handleSelectAppointment = (rdvId) => {
-    handleChange('rendezVousId', rdvId)
-    if (!rdvId) return
-    const target = appointments.find((item) => item.id === rdvId)
-    if (!target) return
-    setForm((prev) => ({
-      ...prev,
-      rendezVousId: target.id,
-      patientId: target.patientId,
-      patientName: target.patientName,
-      doctor: target.doctor,
-      dateIso: target.dateIso,
-      heure: target.heure,
-      reason: prev.reason.trim() ? prev.reason : target.motif,
-    }))
-    setPatientQuery(`${target.patientName} (${target.patientId})`)
-    setErrors((prev) => ({
-      ...prev,
-      patientId: '',
-      doctor: '',
-      dateIso: '',
-    }))
-  }
-
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
     const nextErrors = {}
 
@@ -217,19 +163,25 @@ function ConsultationModal({
     }
     if (!form.doctor.trim()) {
       nextErrors.doctor = 'Le médecin responsable est requis.'
+    } else if (
+      !doctors.some((doctor) => doctor.nom === form.doctor) &&
+      !(isEditing && form.doctor === initialForm.doctor)
+    ) {
+      nextErrors.doctor = 'Veuillez sélectionner un médecin de la liste.'
+    }
+    if (!form.telephone.trim()) {
+      nextErrors.telephone = 'Le téléphone est requis par la base de données.'
+    } else if (form.telephone.trim().length > 15) {
+      nextErrors.telephone = 'Le téléphone ne peut pas dépasser 15 caractères.'
     }
     if (!form.dateIso) {
       nextErrors.dateIso = 'La date de consultation est requise.'
     }
-    if (!form.heure) {
-      nextErrors.heure = 'L’heure est requise.'
+    if (form.poids && (!Number.isFinite(Number(form.poids)) || Number(form.poids) < 0)) {
+      nextErrors.poids = 'Saisissez un poids valide.'
     }
-    if (!form.reason.trim()) {
-      nextErrors.reason = 'Le motif de consultation est requis.'
-    }
-    if (form.status === 'Terminée' && !form.diagnostic.trim()) {
-      nextErrors.diagnostic =
-        'Veuillez renseigner un diagnostic pour clôturer une consultation terminée.'
+    if (form.taille && (!Number.isFinite(Number(form.taille)) || Number(form.taille) < 0)) {
+      nextErrors.taille = 'Saisissez une taille valide.'
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -243,20 +195,24 @@ function ConsultationModal({
       return
     }
 
-    onSave({
-      patientId: form.patientId,
-      patientName: selectedPatient?.nom || form.patientName,
-      initials: selectedPatient?.initials,
-      tone: selectedPatient?.tone,
-      doctor: form.doctor.trim(),
-      dateIso: form.dateIso,
-      heure: form.heure,
-      reason: form.reason.trim(),
-      diagnostic: form.diagnostic.trim(),
-      observations: form.observations.trim(),
-      status: form.status,
-      rendezVousId: form.rendezVousId,
-    })
+    setIsSaving(true)
+    setSubmitError('')
+    try {
+      await onSave({
+        patientId: form.patientId,
+        patientName: selectedPatient?.nom || form.patientName,
+        telephone: form.telephone.trim(),
+        doctor: form.doctor.trim(),
+        poids: form.poids,
+        taille: form.taille,
+        diagnostic: form.diagnostic.trim(),
+        dateIso: form.dateIso,
+      })
+    } catch (error) {
+      setSubmitError(error.message)
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -273,7 +229,7 @@ function ConsultationModal({
         <div className="modal-header">
           <div>
             <div className="eyebrow">
-              {isEditing ? `Modification · ${consultation.id}` : 'Nouvelle consultation'}
+              {isEditing ? `Modification · #${consultation.id}` : 'Nouvelle consultation'}
             </div>
             <h2 id="consultation-modal-title">
               {isEditing ? 'Modifier la consultation' : 'Enregistrer une consultation'}
@@ -284,17 +240,44 @@ function ConsultationModal({
             type="button"
             aria-label="Fermer la fenêtre"
             onClick={handleRequestClose}
+            disabled={isSaving}
           >
             <Icon name="fermer" size={18} />
           </button>
         </div>
 
         <form className="modal-form" onSubmit={handleSubmit} noValidate>
+          {submitError && (
+            <div className="module-error-banner" role="alert">
+              {submitError}
+            </div>
+          )}
+
+          {patients.length === 0 && (
+            <div className="module-error-banner" role="alert">
+              {patientsError
+                ? `Impossible de charger les patients : ${patientsError}`
+                : 'Aucun patient n’est enregistré dans la base. Créez d’abord une fiche patient pour pouvoir enregistrer une consultation.'}
+            </div>
+          )}
+
+          {prefillAppointment && (
+            <div className="form-hint">
+              Les informations du rendez-vous local ont été préremplies; la consultation sera
+              enregistrée séparément dans la base.
+            </div>
+          )}
+          {prefillPatient && !prefillAppointment && (
+            <div className="form-hint">
+              Le patient {prefillPatient.nom} a été sélectionné depuis sa fiche.
+            </div>
+          )}
+
           <section className="form-section">
             <div className="form-section-header">
-              <h3 className="form-section-title">1. Identification & rattachement</h3>
+              <h3 className="form-section-title">1. Patient & médecin</h3>
               <p className="form-section-desc">
-                Associez le patient, le médecin responsable et le rendez-vous éventuel.
+                Ces champs sont enregistrés dans la fiche de consultation.
               </p>
             </div>
 
@@ -340,7 +323,7 @@ function ConsultationModal({
                         ...prev,
                         patientId: '',
                         patientName: '',
-                        rendezVousId: '',
+                        telephone: '',
                       }))
                       setIsSuggestionsOpen(true)
                     }}
@@ -415,8 +398,14 @@ function ConsultationModal({
                   value={form.doctor}
                   onChange={(event) => handleChange('doctor', event.target.value)}
                   aria-invalid={Boolean(errors.doctor)}
+                  disabled={doctorsLoading || (doctors.length === 0 && !isEditing)}
                 >
-                  <option value="">Sélectionner un médecin</option>
+                  <option value="">
+                    {doctorsLoading ? 'Chargement des médecins…' : 'Sélectionner un médecin'}
+                  </option>
+                  {form.doctor && !doctors.some((doctor) => doctor.nom === form.doctor) && (
+                    <option value={form.doctor}>{form.doctor} (médecin actuel)</option>
+                  )}
                   {doctors.map((doctor) => (
                     <option key={doctor.id} value={doctor.nom}>
                       {doctor.nom}
@@ -424,35 +413,45 @@ function ConsultationModal({
                   ))}
                 </select>
                 {errors.doctor && <span className="form-error">{errors.doctor}</span>}
+                {doctorsError && (
+                  <span className="form-error" role="alert">
+                    Impossible de charger les médecins : {doctorsError}
+                  </span>
+                )}
+                {!doctorsLoading && !doctorsError && doctors.length === 0 && (
+                  <span className="form-error" role="alert">
+                    Aucun médecin n’est disponible dans les comptes enregistrés.
+                  </span>
+                )}
               </div>
 
               <div className="form-field">
-                <label htmlFor="consultation-rdv">Rendez-vous lié (optionnel)</label>
-                <select
-                  id="consultation-rdv"
-                  value={form.rendezVousId}
-                  onChange={(event) => handleSelectAppointment(event.target.value)}
-                >
-                  <option value="">Aucun rendez-vous associé</option>
-                  {availableAppointments.map((rdv) => (
-                    <option key={rdv.id} value={rdv.id}>
-                      {rdv.id} · {rdv.patientName} ({formatDisplayDate(rdv.dateIso)} {rdv.heure})
-                    </option>
-                  ))}
-                </select>
+                <label htmlFor="consultation-telephone">
+                  Téléphone <span className="required-mark">*</span>
+                </label>
+                <input
+                  id="consultation-telephone"
+                  type="tel"
+                  maxLength={15}
+                  autoComplete="tel"
+                  value={form.telephone}
+                  onChange={(event) => handleChange('telephone', event.target.value)}
+                  aria-invalid={Boolean(errors.telephone)}
+                />
+                {errors.telephone && <span className="form-error">{errors.telephone}</span>}
               </div>
             </div>
           </section>
 
           <section className="form-section">
             <div className="form-section-header">
-              <h3 className="form-section-title">2. Planification & motif</h3>
+              <h3 className="form-section-title">2. Date & mesures</h3>
               <p className="form-section-desc">
-                Précisez la date, l’horaire, l’état d’avancement et le motif de visite.
+                La date est enregistrée sans heure; les mesures sont facultatives.
               </p>
             </div>
 
-            <div className="form-grid-3">
+            <div className="form-grid-2">
               <div className="form-field">
                 <label htmlFor="consultation-date">
                   Date <span className="required-mark">*</span>
@@ -468,94 +467,80 @@ function ConsultationModal({
               </div>
 
               <div className="form-field">
-                <label htmlFor="consultation-heure">
-                  Heure <span className="required-mark">*</span>
-                </label>
+                <label htmlFor="consultation-poids">Poids (kg)</label>
                 <input
-                  id="consultation-heure"
-                  type="time"
-                  value={form.heure}
-                  onChange={(event) => handleChange('heure', event.target.value)}
-                  aria-invalid={Boolean(errors.heure)}
+                  id="consultation-poids"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={form.poids}
+                  onChange={(event) => handleChange('poids', event.target.value)}
+                  aria-invalid={Boolean(errors.poids)}
                 />
-                {errors.heure && <span className="form-error">{errors.heure}</span>}
+                {errors.poids && <span className="form-error">{errors.poids}</span>}
               </div>
 
               <div className="form-field">
-                <label htmlFor="consultation-status">Statut</label>
-                <select
-                  id="consultation-status"
-                  value={form.status}
-                  onChange={(event) => handleChange('status', event.target.value)}
-                >
-                  {CONSULTATION_STATUSES.map((status) => (
-                    <option key={status} value={status}>
-                      {status}
-                    </option>
-                  ))}
-                </select>
+                <label htmlFor="consultation-taille">Taille (cm)</label>
+                <input
+                  id="consultation-taille"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={form.taille}
+                  onChange={(event) => handleChange('taille', event.target.value)}
+                  aria-invalid={Boolean(errors.taille)}
+                />
+                {errors.taille && <span className="form-error">{errors.taille}</span>}
               </div>
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="consultation-reason">
-                Motif de consultation <span className="required-mark">*</span>
-              </label>
-              <input
-                id="consultation-reason"
-                type="text"
-                placeholder="Ex. Suivi hypertension, contrôle post-opératoire..."
-                value={form.reason}
-                onChange={(event) => handleChange('reason', event.target.value)}
-                aria-invalid={Boolean(errors.reason)}
-              />
-              {errors.reason && <span className="form-error">{errors.reason}</span>}
             </div>
           </section>
 
           <section className="form-section">
             <div className="form-section-header">
-              <h3 className="form-section-title">3. Bilan clinique</h3>
+              <h3 className="form-section-title">3. Diagnostic</h3>
               <p className="form-section-desc">
-                Saisissez le diagnostic retenu et les observations médicales.
+                Saisissez le diagnostic associé à cette consultation.
               </p>
             </div>
 
             <div className="form-field">
-              <label htmlFor="consultation-diagnostic">
-                Diagnostic
-                {form.status === 'Terminée' && <span className="required-mark">*</span>}
-              </label>
-              <input
+              <label htmlFor="consultation-diagnostic">Diagnostic</label>
+              <textarea
                 id="consultation-diagnostic"
-                type="text"
-                placeholder="Ex. Rhinopharyngite aiguë, tension artérielle stabilisée..."
+                rows={4}
+                placeholder="Diagnostic établi lors de la consultation..."
                 value={form.diagnostic}
                 onChange={(event) => handleChange('diagnostic', event.target.value)}
-                aria-invalid={Boolean(errors.diagnostic)}
-              />
-              {errors.diagnostic && <span className="form-error">{errors.diagnostic}</span>}
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="consultation-observations">Observations médicales</label>
-              <textarea
-                id="consultation-observations"
-                rows={3}
-                placeholder="Constantes, examen clinique, évolution et recommandations..."
-                value={form.observations}
-                onChange={(event) => handleChange('observations', event.target.value)}
               />
             </div>
           </section>
 
           <div className="modal-actions">
-            <button className="btn btn-secondary" type="button" onClick={handleRequestClose}>
+            <button
+              className="btn btn-secondary"
+              type="button"
+              onClick={handleRequestClose}
+              disabled={isSaving}
+            >
               Annuler
             </button>
-            <button className="btn btn-primary" type="submit">
+            <button
+              className="btn btn-primary"
+              type="submit"
+              disabled={
+                isSaving ||
+                patients.length === 0 ||
+                (doctors.length === 0 && !isEditing) ||
+                (doctorsLoading && !isEditing)
+              }
+            >
               <Icon name="valider" size={16} />
-              {isEditing ? 'Enregistrer les modifications' : 'Enregistrer la consultation'}
+              {isSaving
+                ? 'Enregistrement…'
+                : isEditing
+                  ? 'Enregistrer les modifications'
+                  : 'Enregistrer la consultation'}
             </button>
           </div>
         </form>

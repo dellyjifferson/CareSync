@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import { usePopup } from '../context/popupContext.js'
 import { formatPrescriptionDate } from '../data/prescriptionsData.js'
 import Icon from './Icon.jsx'
-import StatusBadge from './StatusBadge.jsx'
 
 function PrescriptionDetailModal({ prescription, consultation, onPrint, onEdit, onDelete, onClose }) {
   const { isConfirmOpen } = usePopup()
@@ -28,8 +27,12 @@ function PrescriptionDetailModal({ prescription, consultation, onPrint, onEdit, 
       <div className="modal-card">
         <div className="modal-header">
           <div>
-            <div className="eyebrow">Fiche prescription · {prescription.id}</div>
-            <h2 id="prescription-detail-title">{prescription.medicament}</h2>
+            <div className="eyebrow">
+              Prescription · consultation #{prescription.consultationId}
+            </div>
+            <h2 id="prescription-detail-title">
+              {consultation?.patientName || 'Prescription'}
+            </h2>
           </div>
           <button
             className="icon-button"
@@ -43,9 +46,8 @@ function PrescriptionDetailModal({ prescription, consultation, onPrint, onEdit, 
 
         <div className="detail-body">
           <div className="detail-status-row">
-            <StatusBadge label={prescription.statut} />
             <span className="detail-date">
-              Prescrite le {formatPrescriptionDate(prescription.datePrescription)}
+              Consultation du {formatPrescriptionDate(consultation?.dateIso)}
             </span>
           </div>
 
@@ -54,44 +56,32 @@ function PrescriptionDetailModal({ prescription, consultation, onPrint, onEdit, 
               <span className="patient-avatar">{consultation.initials}</span>
               <div className="linked-consultation-info">
                 <strong>
-                  {consultation.patientName} <span>({consultation.patientId})</span>
+                  {consultation.patientName || 'Patient'} <span>(#{consultation.patientId})</span>
                 </strong>
                 <small>
-                  Consultation {consultation.id} · {consultation.doctor} · {consultation.reason}
+                  Consultation #{consultation.id} · {consultation.doctor}
                 </small>
               </div>
             </div>
           )}
 
-          <div className="detail-grid">
-            <div className="detail-item">
-              <span className="detail-label">Posologie</span>
-              <p>{prescription.posologie}</p>
-            </div>
-            <div className="detail-item">
-              <span className="detail-label">Durée du traitement</span>
-              <p>{prescription.duree}</p>
-            </div>
-          </div>
-
           <div className="detail-item">
-            <span className="detail-label">Instructions & recommandations</span>
-            <p>
-              {prescription.instructions ||
-                'Aucune instruction particulière renseignée pour cette prescription.'}
-            </p>
+            <span className="detail-label">Texte de la prescription</span>
+            <p>{prescription.texte}</p>
           </div>
         </div>
 
         <div className="modal-actions modal-actions-split">
-          <button
-            className="btn btn-danger-ghost"
-            type="button"
-            onClick={() => onDelete(prescription)}
-          >
-            <Icon name="supprimer" size={15} />
-            Supprimer
-          </button>
+          {onDelete && (
+            <button
+              className="btn btn-danger-ghost"
+              type="button"
+              onClick={() => onDelete(prescription)}
+            >
+              <Icon name="supprimer" size={15} />
+              Supprimer
+            </button>
+          )}
           <div className="modal-actions-group">
             <button
               className="btn btn-secondary"
@@ -101,14 +91,16 @@ function PrescriptionDetailModal({ prescription, consultation, onPrint, onEdit, 
               <Icon name="imprimer" size={15} />
               Imprimer
             </button>
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={() => onEdit(prescription)}
-            >
-              <Icon name="editer" size={15} />
-              Modifier
-            </button>
+            {onEdit && (
+              <button
+                className="btn btn-primary"
+                type="button"
+                onClick={() => onEdit(prescription)}
+              >
+                <Icon name="editer" size={15} />
+                Modifier
+              </button>
+            )}
           </div>
         </div>
       </div>

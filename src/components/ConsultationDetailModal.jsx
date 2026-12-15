@@ -2,14 +2,12 @@ import { useEffect } from 'react'
 import { usePopup } from '../context/popupContext.js'
 import { formatDateTimeLabel } from '../data/consultationsData.js'
 import Icon from './Icon.jsx'
-import StatusBadge from './StatusBadge.jsx'
 
 function ConsultationDetailModal({
   consultation,
-  linkedAppointment,
-  onOpenAppointment,
   onEdit,
   onDelete,
+  isDeleting,
   onClose,
 }) {
   const { isConfirmOpen } = usePopup()
@@ -35,8 +33,10 @@ function ConsultationDetailModal({
       <div className="modal-card">
         <div className="modal-header">
           <div>
-            <div className="eyebrow">Fiche consultation · {consultation.id}</div>
-            <h2 id="consultation-detail-title">{consultation.reason}</h2>
+            <div className="eyebrow">Fiche consultation · #{consultation.id}</div>
+            <h2 id="consultation-detail-title">
+              {consultation.patientName || 'Consultation'}
+            </h2>
           </div>
           <button
             className="icon-button"
@@ -50,9 +50,8 @@ function ConsultationDetailModal({
 
         <div className="detail-body">
           <div className="detail-status-row">
-            <StatusBadge label={consultation.status} />
             <span className="detail-date">
-              {formatDateTimeLabel(consultation.dateIso, consultation.heure)}
+              Enregistrée le {formatDateTimeLabel(consultation.dateIso)}
             </span>
           </div>
 
@@ -60,70 +59,57 @@ function ConsultationDetailModal({
             <span className="patient-avatar">{consultation.initials || 'PT'}</span>
             <div className="linked-consultation-info">
               <strong>
-                {consultation.patientName} <span>({consultation.patientId})</span>
+                {consultation.patientName || 'Patient'} <span>(#{consultation.patientId})</span>
               </strong>
               <small>Médecin responsable : {consultation.doctor}</small>
             </div>
           </div>
 
-          {linkedAppointment && (
-            <div className="detail-relation-card">
-              <div className="detail-relation-info">
-                <strong>Rendez-vous associé · {linkedAppointment.id}</strong>
-                <small>
-                  {formatDateTimeLabel(linkedAppointment.dateIso, linkedAppointment.heure)} ·{' '}
-                  {linkedAppointment.statut}
-                </small>
-              </div>
-              <button
-                className="btn btn-secondary btn-sm"
-                type="button"
-                onClick={() => onOpenAppointment?.(linkedAppointment)}
-              >
-                <Icon name="oeil" size={14} />
-                Voir le RDV
-              </button>
-            </div>
-          )}
-
           <div className="detail-grid">
             <div className="detail-item">
-              <span className="detail-label">Motif</span>
-              <p>{consultation.reason}</p>
+              <span className="detail-label">Téléphone</span>
+              <p>{consultation.telephone || '—'}</p>
             </div>
             <div className="detail-item">
-              <span className="detail-label">Diagnostic</span>
-              <p>{consultation.diagnostic || 'Aucun diagnostic renseigné pour le moment.'}</p>
+              <span className="detail-label">Poids</span>
+              <p>{consultation.poids ? `${consultation.poids} kg` : '—'}</p>
+            </div>
+            <div className="detail-item">
+              <span className="detail-label">Taille</span>
+              <p>{consultation.taille ? `${consultation.taille} cm` : '—'}</p>
             </div>
           </div>
 
           <div className="detail-item">
-            <span className="detail-label">Observations cliniques</span>
-            <p>
-              {consultation.observations ||
-                'Aucune observation particulière enregistrée pour cette consultation.'}
-            </p>
+            <span className="detail-label">Diagnostic</span>
+            <p>{consultation.diagnostic || 'Aucun diagnostic renseigné.'}</p>
           </div>
         </div>
 
         <div className="modal-actions modal-actions-split">
-          <button
-            className="btn btn-danger-ghost"
-            type="button"
-            onClick={() => onDelete(consultation)}
-          >
-            <Icon name="supprimer" size={15} />
-            Supprimer
-          </button>
-          <div className="modal-actions-group">
+          {onDelete && (
             <button
-              className="btn btn-primary"
+              className="btn btn-danger-ghost"
               type="button"
-              onClick={() => onEdit(consultation)}
+              disabled={isDeleting}
+              onClick={() => onDelete(consultation)}
             >
-              <Icon name="editer" size={15} />
-              Modifier
+              <Icon name="supprimer" size={15} />
+              Supprimer
             </button>
+          )}
+          <div className="modal-actions-group">
+            {onEdit && (
+              <button
+                className="btn btn-primary"
+                type="button"
+                disabled={isDeleting}
+                onClick={() => onEdit(consultation)}
+              >
+                <Icon name="editer" size={15} />
+                Modifier
+              </button>
+            )}
           </div>
         </div>
       </div>

@@ -1,6 +1,5 @@
 import { formatDateTimeLabel, getInitials } from '../data/consultationsData.js'
 import Icon from './Icon.jsx'
-import StatusBadge from './StatusBadge.jsx'
 
 function normalizeText(value) {
   return String(value || '')
@@ -9,11 +8,17 @@ function normalizeText(value) {
     .toLocaleLowerCase('fr')
 }
 
-function RecentConsultations({ searchTerm, consultations = [], onViewAll }) {
+function RecentConsultations({
+  searchTerm,
+  consultations = [],
+  error = '',
+  isLoading = false,
+  onViewAll,
+}) {
   const normalizedSearch = normalizeText(searchTerm).trim()
   const filteredConsultations = consultations.filter((consultation) =>
     normalizeText(
-      `${consultation.patientName} ${consultation.patientId} ${consultation.doctor} ${consultation.reason}`,
+      `${consultation.patientName} ${consultation.patientId} ${consultation.doctor} ${consultation.diagnostic}`,
     ).includes(normalizedSearch),
   )
 
@@ -40,9 +45,8 @@ function RecentConsultations({ searchTerm, consultations = [], onViewAll }) {
             <tr>
               <th scope="col">Patient</th>
               <th scope="col">Médecin</th>
-              <th scope="col">Motif</th>
-              <th scope="col">Date & heure</th>
-              <th scope="col">Statut</th>
+              <th scope="col">Diagnostic</th>
+              <th scope="col">Date</th>
             </tr>
           </thead>
           <tbody>
@@ -60,19 +64,25 @@ function RecentConsultations({ searchTerm, consultations = [], onViewAll }) {
                   </div>
                 </td>
                 <td>{consultation.doctor}</td>
-                <td>{consultation.reason}</td>
+                <td>{consultation.diagnostic || '—'}</td>
                 <td className="appointment-date">
-                  {formatDateTimeLabel(consultation.dateIso, consultation.heure)}
-                </td>
-                <td>
-                  <StatusBadge label={consultation.status} />
+                  {formatDateTimeLabel(consultation.dateIso)}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
 
-        {displayedConsultations.length === 0 && (
+        {isLoading ? (
+          <div className="module-loading-state" role="status" aria-live="polite">
+            <div className="loading-row-skeleton" />
+            <div className="loading-row-skeleton" />
+          </div>
+        ) : error ? (
+          <div className="module-error-banner" role="alert">
+            Impossible de charger les consultations : {error}
+          </div>
+        ) : displayedConsultations.length === 0 && (
           <div className="empty-state-box">
             <p>
               {normalizedSearch

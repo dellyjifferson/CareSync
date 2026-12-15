@@ -438,6 +438,27 @@ export function loadConsultationsState() {
   }
 }
 
+export function loadAppointmentsState() {
+  try {
+    const rawAppointments = window.localStorage.getItem(APPOINTMENTS_STORAGE_KEY)
+    if (!rawAppointments) return { appointments: INITIAL_APPOINTMENTS, error: '' }
+
+    const parsed = JSON.parse(rawAppointments)
+    if (!Array.isArray(parsed)) {
+      throw new Error('Format invalide pour les rendez-vous enregistrés.')
+    }
+    return { appointments: parsed.filter(isValidAppointment), error: '' }
+  } catch (error) {
+    return {
+      appointments: INITIAL_APPOINTMENTS,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Impossible de charger les rendez-vous locaux.',
+    }
+  }
+}
+
 export function saveConsultations(consultations) {
   try {
     window.localStorage.setItem(CONSULTATIONS_STORAGE_KEY, JSON.stringify(consultations))

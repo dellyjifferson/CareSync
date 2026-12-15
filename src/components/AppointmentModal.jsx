@@ -41,7 +41,15 @@ function createInitialForm(appointment, patients, doctors) {
   }
 }
 
-function AppointmentModal({ appointment, appointments, patients, doctors, onSave, onClose }) {
+function AppointmentModal({
+  appointment,
+  appointments,
+  patients,
+  doctors,
+  canManageAppointment = true,
+  onSave,
+  onClose,
+}) {
   const { notify, confirm, isConfirmOpen } = usePopup()
   const isEditing = Boolean(appointment)
   const [initialForm] = useState(() => createInitialForm(appointment, patients, doctors))
@@ -215,7 +223,7 @@ function AppointmentModal({ appointment, appointments, patients, doctors, onSave
       heure: form.heure,
       duree: Number(form.duree) || 30,
       motif: form.motif.trim(),
-      statut: form.statut,
+      statut: canManageAppointment ? form.statut : 'En attente',
       notes: form.notes.trim(),
     })
   }
@@ -373,8 +381,9 @@ function AppointmentModal({ appointment, appointments, patients, doctors, onSave
                   id="rdv-statut"
                   value={form.statut}
                   onChange={(event) => handleChange('statut', event.target.value)}
+                  disabled={!canManageAppointment}
                 >
-                  {APPOINTMENT_STATUSES.map((status) => (
+                  {(canManageAppointment ? APPOINTMENT_STATUSES : ['En attente']).map((status) => (
                     <option key={status} value={status}>
                       {status}
                     </option>
