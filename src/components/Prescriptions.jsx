@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import logoCareSync from '../assets/caresync.png'
 import {
   ajouterPrescription,
   getConsultations,
@@ -8,6 +9,7 @@ import {
 } from '../api.js'
 import { formatDate } from '../dates.js'
 import { peut } from '../roles.js'
+import ActionButton from './ActionButton.jsx'
 import Modal from './Modal.jsx'
 import PrescriptionForm from './PrescriptionForm.jsx'
 
@@ -21,6 +23,7 @@ function Prescriptions({ utilisateur }) {
   const [filtreConsultation, setFiltreConsultation] = useState('')
   const [formulaireOuvert, setFormulaireOuvert] = useState(false)
   const [prescriptionModifiee, setPrescriptionModifiee] = useState(null) // null = nouvelle
+  const [prescriptionAImprimer, setPrescriptionAImprimer] = useState(null)
 
   // L'API renvoie chaque prescription avec le patient, le médecin et la date de sa consultation.
   // La liste des consultations sert au filtre et au formulaire.
@@ -33,6 +36,19 @@ function Prescriptions({ utilisateur }) {
       .catch((err) => setErreur(err.message))
       .finally(() => setChargement(false))
   }, [])
+
+  useEffect(() => {
+    if (!prescriptionAImprimer) return
+
+    function terminerImpression() {
+      setPrescriptionAImprimer(null)
+    }
+
+    window.addEventListener('afterprint', terminerImpression, { once: true })
+    window.print()
+
+    return () => window.removeEventListener('afterprint', terminerImpression)
+  }, [prescriptionAImprimer])
 
   function ouvrirFormulaire(prescription) {
     setPrescriptionModifiee(prescription)
@@ -91,8 +107,10 @@ function Prescriptions({ utilisateur }) {
     return infos.includes(texte) && bonneConsultation
   })
 
-  // Quand une consultation est choisie, la page devient son ordonnance (imprimable).
-  const consultationChoisie = consultations.find((c) => c.no_Consultation === Number(filtreConsultation))
+  // La consultation liée fournit les informations du document imprimé.
+  const consultationAImprimer = prescriptionAImprimer
+    ? consultations.find((c) => c.no_Consultation === prescriptionAImprimer.no_consultation)
+    : null
   const peutModifier = peut(utilisateur, 'actesMedicaux')
   const peutSupprimer = peut(utilisateur, 'supprimer')
 
@@ -101,25 +119,9 @@ function Prescriptions({ utilisateur }) {
       <header className="entete-page">
         <div>
           <h1>Prescriptions</h1>
-          <p className="texte-discret">
-            {consultationChoisie ? (
-              <>
-                Ordonnance de {consultationChoisie.Prenom} {consultationChoisie.Nom} — consultation n°
-                {consultationChoisie.no_Consultation} du {formatDate(consultationChoisie.Date_Consultation)},{' '}
-                {consultationChoisie.Nom_Prenom_medecin}
-              </>
-            ) : (
-              `${prescriptions.length} prescription(s) enregistrée(s)`
-            )}
-          </p>
+          <p className="texte-discret">{prescriptions.length} prescription(s) enregistrée(s)</p>
         </div>
         <div className="actions-formulaire">
-          {/* On imprime seulement l'ordonnance complète : une consultation choisie et aucune recherche. */}
-          {consultationChoisie && texte === '' && prescriptionsAffichees.length > 0 && (
-            <button className="btn btn-secondaire" type="button" onClick={() => window.print()}>
-              Imprimer l’ordonnance
-            </button>
-          )}
           {peutModifier && (
             <button className="btn btn-principal" type="button" onClick={() => ouvrirFormulaire(null)}>
               + Nouvelle prescription
@@ -159,7 +161,7 @@ function Prescriptions({ utilisateur }) {
                 <th>Consultation</th>
                 <th>Patient</th>
                 <th>Médecin</th>
-                {(peutModifier || peutSupprimer) && <th className="actions">Actions</th>}
+                <th className="actions">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -176,20 +178,17 @@ function Prescriptions({ utilisateur }) {
                     {p.Prenom} {p.Nom}
                   </td>
                   <td>{p.Nom_Prenom_medecin}</td>
-                  {(peutModifier || peutSupprimer) && (
-                    <td className="actions">
+                  <td className="actions">
+                    <div className="actions-ligne">
                       {peutModifier && (
-                        <button className="btn-lien" type="button" onClick={() => ouvrirFormulaire(p)}>
-                          Modifier
-                        </button>
+                        <ActionButton action="modifier" onClick={() => ouvrirFormulaire(p)} />
                       )}
                       {peutSupprimer && (
-                        <button className="btn-lien danger" type="button" onClick={() => supprimer(p)}>
-                          Supprimer
-                        </button>
+                        <ActionButton action="supprimer" onClick={() => supprimer(p)} />
                       )}
-                    </td>
-                  )}
+                      <ActionButton action="imprimer" onClick={() => setPrescriptionAImprimer(p)} />
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -209,6 +208,48 @@ function Prescriptions({ utilisateur }) {
             onAnnuler={() => setFormulaireOuvert(false)}
           />
         </Modal>
+      )}
+
+      {prescriptionAImprimer && consultationAImprimer && (
+        <article className="ordonnance-imprimable">
+          <header className="ordonnance-entete">
+            <div className="ordonnance-identite">
+              <img src={logoCareSync} alt="CareSync" />
+              <div>
+                <strong>CareSync · Gestion médicale</strong>
+                <span>Ordonnance médicale officielle</span>
+              </div>
+            </div>
+            <div className="ordonnance-reference">
+              <strong>PRES-{String(prescriptionAImprimer.no_consultation).padStart(4, '0')}</strong>
+              <span>Date : {formatDate(consultationAImprimer.Date_Consultation)}</span>
+            </div>
+          </header>
+
+          <div className="ordonnance-infos">
+            <section>
+              <h2>Patient</h2>
+              <strong>{consultationAImprimer.Prenom} {consultationAImprimer.Nom}</strong>
+              <span>Identifiant : PAT-{String(consultationAImprimer.Id_Patient).padStart(4, '0')}</span>
+            </section>
+            <section>
+              <h2>Médecin prescripteur & consultation</h2>
+              <strong>{consultationAImprimer.Nom_Prenom_medecin}</strong>
+              <span>Consultation du {formatDate(consultationAImprimer.Date_Consultation)}</span>
+            </section>
+          </div>
+
+          <section className="ordonnance-prescription">
+            <span className="ordonnance-badge">Rx · Prescription</span>
+            <p>{prescriptionAImprimer.prescription}</p>
+          </section>
+
+          <footer className="ordonnance-signature">
+            <span>Signature et cachet du médecin</span>
+            <strong>{consultationAImprimer.Nom_Prenom_medecin}</strong>
+            <small>Document généré depuis CareSync · Référence PRES-{String(prescriptionAImprimer.no_consultation).padStart(4, '0')}</small>
+          </footer>
+        </article>
       )}
     </section>
   )
