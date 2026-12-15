@@ -104,6 +104,6 @@ L’authentification, la gestion des utilisateurs, les patients, les consultatio
 - Jean Jifferson Delly — Coordinateur du projet et responsable de l’intégration frontend
 - Angie-Reyna Leddycia Saint-Vil — Authentification et utilisateurs (connexion, déconnexion, gestion des comptes et accès selon le rôle : administrateur, médecin, secrétaire)
 - Louis Dülze Hkloë Sassie Shaikelta — Gestion des prescriptions (consulter, ajouter, modifier et supprimer les prescriptions liées aux consultations)
-- Giorvanny Carvens Gervais
+- Jiorvany Carvens W. Gervais - Gestion des patients — fiches patients, formulaires, recherche et opérations de création, modification et suppression.
 - Bradley Djamy Joseph — Page Consultations & Rendez-vous (création, consultation, modification, suppression, filtrage, liaison rendez-vous/consultation et détection des conflits d’horaires)
 - Samuel Petiote
