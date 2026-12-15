@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ajouterPatient, getPatients, modifierPatient, supprimerPatient } from '../api.js'
 import { formatDate } from '../dates.js'
 import { peut } from '../roles.js'
+import ActionButton from './ActionButton.jsx'
 import Modal from './Modal.jsx'
 import PatientFiche from './PatientFiche.jsx'
 import PatientForm from './PatientForm.jsx'
@@ -125,17 +126,13 @@ function Patients({ utilisateur }) {
                   <td>{patient.Email || '—'}</td>
                   <td>{formatDate(patient.Date_enregistrement)}</td>
                   <td className="actions">
-                    <button className="btn-lien" type="button" onClick={() => setPatientAffiche(patient)}>
-                      Voir
-                    </button>
-                    <button className="btn-lien" type="button" onClick={() => ouvrirFormulaire(patient)}>
-                      Modifier
-                    </button>
+                    <div className="actions-ligne">
+                      <ActionButton action="voir" onClick={() => setPatientAffiche(patient)} />
+                      <ActionButton action="modifier" onClick={() => ouvrirFormulaire(patient)} />
                     {peut(utilisateur, 'supprimer') && (
-                      <button className="btn-lien danger" type="button" onClick={() => supprimer(patient)}>
-                        Supprimer
-                      </button>
+                        <ActionButton action="supprimer" onClick={() => supprimer(patient)} />
                     )}
+                    </div>
                   </td>
                 </tr>
               ))}

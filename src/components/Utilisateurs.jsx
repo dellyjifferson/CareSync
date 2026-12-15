@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ajouterUtilisateur, getUtilisateurs, modifierUtilisateur, supprimerUtilisateur } from '../api.js'
 import { ROLES } from '../roles.js'
+import ActionButton from './ActionButton.jsx'
 import Modal from './Modal.jsx'
 import UtilisateurForm from './UtilisateurForm.jsx'
 
@@ -130,14 +131,12 @@ function Utilisateurs({ utilisateur, onModifierCompte }) {
                   </td>
                   <td>{ROLES[compte.role] ?? compte.role}</td>
                   <td className="actions">
-                    <button className="btn-lien" type="button" onClick={() => ouvrirFormulaire(compte)}>
-                      Modifier
-                    </button>
-                    {compte.Id_Utilisateur !== utilisateur.Id_Utilisateur && (
-                      <button className="btn-lien danger" type="button" onClick={() => supprimer(compte)}>
-                        Supprimer
-                      </button>
-                    )}
+                    <div className="actions-ligne">
+                      <ActionButton action="modifier" onClick={() => ouvrirFormulaire(compte)} />
+                      {compte.Id_Utilisateur !== utilisateur.Id_Utilisateur && (
+                        <ActionButton action="supprimer" onClick={() => supprimer(compte)} />
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

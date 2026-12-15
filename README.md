@@ -9,7 +9,7 @@ Le code reste volontairement au niveau du cours : composants, props, `useState`,
 1. **Authentification et utilisateurs** : connexion et déconnexion, menu adapté au rôle, gestion des comptes par l’administrateur (création, modification avec mot de passe facultatif, suppression, recherche, filtre par rôle).
 2. **Gestion des patients** : liste, recherche (nom, téléphone, email), filtre par sexe, ajout, modification, suppression et fiche patient avec l’historique de ses consultations.
 3. **Consultations et rendez-vous** : création et modification reliées à un patient, filtres par texte, par période (à venir / passées) et par date exacte. Un **rendez-vous est une consultation dont la date est dans le futur** ; il est enregistré dans l’API comme les autres consultations.
-4. **Prescriptions** : ajout, modification et suppression des prescriptions liées à une consultation, recherche, filtre par consultation et impression de l’ordonnance d’une consultation.
+4. **Prescriptions** : ajout, modification et suppression des prescriptions liées à une consultation, recherche, filtre par consultation et impression individuelle d’une ordonnance.
 5. **Intégration et sécurité** : messages d’erreur lisibles (serveur injoignable, erreur de base de données masquée, suppression bloquée par des données liées), validation des formulaires, accès selon le rôle.
 
 Le tableau de bord (Accueil) affiche les chiffres clés, les prochains rendez-vous et les dernières consultations.

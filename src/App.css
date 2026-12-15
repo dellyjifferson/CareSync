@@ -264,18 +264,70 @@ td.actions {
   color: var(--bleu-fonce);
 }
 
-.btn-lien {
-  margin-right: 10px;
-  padding: 0;
-  border: none;
-  background: none;
+.actions-ligne {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-icone {
+  position: relative;
+  display: inline-grid;
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  place-items: center;
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  background: var(--blanc);
   color: var(--bleu);
-  font-weight: 600;
   cursor: pointer;
 }
 
-.btn-lien.danger {
+.btn-icone svg {
+  width: 18px;
+  height: 18px;
+}
+
+.btn-icone:hover {
+  background: var(--bleu-clair);
+}
+
+.btn-icone.danger {
   color: var(--rouge);
+}
+
+.btn-icone.danger:hover {
+  background: var(--rouge-clair);
+}
+
+.btn-icone::after {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  left: 50%;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: var(--bleu-fonce);
+  color: var(--blanc);
+  content: attr(data-label);
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -2px);
+  transition: opacity 120ms ease, transform 120ms ease;
+  white-space: nowrap;
+}
+
+.btn-icone:hover::after,
+.btn-icone:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.ordonnance-imprimable {
+  display: none;
 }
 
 /* ===== Formulaires ===== */
@@ -446,20 +498,131 @@ textarea {
 
 /* ===== Impression (ordonnance) : on n'imprime que le contenu utile ===== */
 @media print {
-  .sidebar,
-  .filtres,
-  .entete-page button,
-  .actions,
-  .alerte {
-    display: none;
+  @page {
+    size: A4;
+    margin: 0;
   }
 
-  .contenu {
-    padding: 0;
+  body * {
+    visibility: hidden !important;
   }
 
-  .carte {
-    border: none;
-    box-shadow: none;
+  .ordonnance-imprimable,
+  .ordonnance-imprimable * {
+    visibility: visible !important;
+  }
+
+  .ordonnance-imprimable {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    width: 210mm;
+    min-height: 297mm;
+    padding: 20mm 18mm;
+    background: white;
+    color: #252b32;
+    font-family: Arial, sans-serif;
+  }
+
+  .ordonnance-entete {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid #343a40;
+  }
+
+  .ordonnance-identite,
+  .ordonnance-reference {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .ordonnance-identite img {
+    width: 100px;
+    max-height: 42px;
+    object-fit: contain;
+  }
+
+  .ordonnance-identite div,
+  .ordonnance-reference {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ordonnance-reference {
+    align-items: flex-end;
+  }
+
+  .ordonnance-imprimable span,
+  .ordonnance-imprimable small {
+    color: #6b7280;
+    font-size: 11px;
+  }
+
+  .ordonnance-infos {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin: 18px 0;
+  }
+
+  .ordonnance-infos section,
+  .ordonnance-prescription {
+    padding: 14px;
+    border: 1px solid #e1e4e8;
+    border-radius: 6px;
+  }
+
+  .ordonnance-infos section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .ordonnance-infos h2 {
+    margin: 0;
+    color: #6b7280;
+    font-size: 10px;
+    text-transform: uppercase;
+  }
+
+  .ordonnance-prescription {
+    padding: 18px;
+  }
+
+  .ordonnance-badge {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: #f1f2f3;
+    color: #343a40 !important;
+    font-size: 10px !important;
+    font-weight: 600;
+  }
+
+  .ordonnance-prescription p {
+    margin: 12px 0 0;
+    font-size: 17px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .ordonnance-signature {
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+    margin-top: 40px;
+    padding-top: 18px;
+    border-top: 1px dashed #d1d5db;
+  }
+
+  .ordonnance-signature small {
+    margin-top: 4px;
+    text-align: right;
   }
 }

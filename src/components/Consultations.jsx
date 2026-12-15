@@ -9,6 +9,7 @@ import {
 } from '../api.js'
 import { dateCourte, estAVenir, formatDate } from '../dates.js'
 import { peut } from '../roles.js'
+import ActionButton from './ActionButton.jsx'
 import ConsultationForm from './ConsultationForm.jsx'
 import Modal from './Modal.jsx'
 
@@ -155,16 +156,14 @@ function Consultations({ utilisateur }) {
                   <td>{c.Diagnostique || '—'}</td>
                   {(peutModifier || peutSupprimer) && (
                     <td className="actions">
+                      <div className="actions-ligne">
                       {peutModifier && (
-                        <button className="btn-lien" type="button" onClick={() => ouvrirFormulaire(c)}>
-                          Modifier
-                        </button>
+                        <ActionButton action="modifier" onClick={() => ouvrirFormulaire(c)} />
                       )}
                       {peutSupprimer && (
-                        <button className="btn-lien danger" type="button" onClick={() => supprimer(c)}>
-                          Supprimer
-                        </button>
+                        <ActionButton action="supprimer" onClick={() => supprimer(c)} />
                       )}
+                      </div>
                     </td>
                   )}
                 </tr>
