@@ -104,4 +104,4 @@ Ces points viennent de l’API et de la base fournies, qui n’ont pas été mod
 - Louis Dülze Hkloë Sassie Shaikelta — Gestion des prescriptions (consulter, ajouter, modifier et supprimer les prescriptions liées aux consultations)
 - Jiorvany Carvens W. Gervais - Gestion des patients — fiches patients, formulaires, recherche et opérations de création, modification et suppression.
 - Bradley Djamy Joseph — Page Consultations & Rendez-vous (création, consultation, modification, suppression, filtrage et liaison rendez-vous/consultation)
-- Samuel Petiote
+- Samuel Petiote - Intégration, sécurité et tests — connecter l’interface à l’API, gérer les erreurs et validations, vérifier les accès et les données sensibles, puis tester le parcours complet.
