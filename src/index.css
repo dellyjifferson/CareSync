@@ -1,81 +1,35 @@
 @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap');
 
+/* Couleurs et styles de base de CareSync */
 :root {
-  /* Typographie SIH */
-  --font-sans: 'Montserrat', 'Segoe UI', sans-serif;
-  font-family: var(--font-sans);
-  font-weight: 400;
-  font-size: 14px;
-  line-height: 1.55;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  /* Charte institutionnelle */
-  --brand-primary: #153b5b;
-  --brand-secondary: #2876a8;
-  --brand-secondary-hover: #216693;
-  --brand-tint: #edf4f9;
-  --sidebar-muted: #bdd0df;
-
-  /* Surfaces et textes */
-  --surface: #ffffff;
-  --canvas: #f5f7fb;
-  --surface-subtle: #f9fbfd;
-  --ink: #243242;
-  --muted: #6c7a89;
-  --border: #e6ecf3;
-  --border-subtle: #eff3f8;
-
-  /* Couleurs fonctionnelles */
-  --success: #23865b;
-  --success-bg: #eef8f3;
-  --success-border: #cde7da;
-
-  --warning: #c8861d;
-  --warning-bg: #fef8ec;
-  --warning-border: #f3e2be;
-
-  --danger: #c74747;
-  --danger-hover: #b33b3b;
-  --danger-bg: #fdf2f2;
-  --danger-border: #f2d5d5;
-
-  --info: #2876a8;
-  --info-bg: #eef5fa;
-  --info-border: #cfe1ef;
-
-  /* Rayons et structure */
-  --radius-panel: 14px;
-  --radius-control: 10px;
-  --shadow-subtle: 0 1px 2px rgb(21 59 91 / 3%), 0 6px 18px rgb(21 59 91 / 4%);
-  --shadow-hover: 0 4px 12px rgb(21 59 91 / 6%), 0 12px 26px rgb(21 59 91 / 6%);
-  --shadow-modal: 0 18px 46px rgb(16 40 64 / 14%);
-
-  --sidebar-width: 250px;
-  --sidebar-collapsed-width: 76px;
-  --topbar-height: 64px;
-
-  color: var(--ink);
-  background: var(--canvas);
+  --bleu-fonce: #153b5b;
+  --bleu: #2876a8;
+  --bleu-clair: #edf4f9;
+  --fond: #f5f7fb;
+  --blanc: #ffffff;
+  --texte: #243242;
+  --discret: #6c7a89;
+  --bordure: #e6ecf3;
+  --vert: #23865b;
+  --vert-clair: #eef8f3;
+  --rouge: #c74747;
+  --rouge-clair: #fdf2f2;
+  --rayon: 10px;
+  --ombre: 0 1px 2px rgb(21 59 91 / 4%), 0 6px 18px rgb(21 59 91 / 5%);
 }
 
-*,
-*::before,
-*::after {
+* {
   box-sizing: border-box;
 }
 
 body {
-  min-width: 320px;
-  min-height: 100vh;
   margin: 0;
-  color: var(--ink);
-  background: var(--canvas);
-  font-family: var(--font-sans);
+  min-width: 320px;
+  color: var(--texte);
+  background: var(--fond);
+  font-family: 'Montserrat', 'Segoe UI', sans-serif;
   font-size: 14px;
-  font-weight: 400;
+  line-height: 1.5;
 }
 
 button,
@@ -83,25 +37,10 @@ input,
 select,
 textarea {
   font: inherit;
-}
-
-button {
   color: inherit;
 }
 
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--brand-secondary);
+:focus-visible {
+  outline: 2px solid var(--bleu);
   outline-offset: 2px;
-}
-
-::selection {
-  color: #ffffff;
-  background: var(--brand-secondary);
-}
-
-#root {
-  min-height: 100vh;
 }

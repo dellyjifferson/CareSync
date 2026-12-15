@@ -1,1061 +1,195 @@
-import { useEffect, useMemo, useState } from 'react'
-import { usePopup } from '../context/popupContext.js'
+import { useEffect, useState } from 'react'
 import {
-  APPOINTMENT_STATUSES,
-  buildDoctorsList,
-  buildPatientsList,
-  findAppointmentConflicts,
-  formatDateTimeLabel,
-  formatEndTime,
-  generateAppointmentId,
-  getInitials,
-  getToneForId,
-  loadAppointmentsState,
-  matchesQueryFields,
-  parseTimeToMinutes,
-  saveAppointments,
-} from '../data/consultationsData.js'
-import { canManageRecords } from '../data/usersData.js'
-import { getPatients } from '../api/patientApi.js'
-import { getDoctors } from '../api/doctorApi.js'
-import {
-  createConsultation,
-  deleteConsultation,
+  ajouterConsultation,
   getConsultations,
-  mapConsultationRecord,
-  toApiConsultationPayload,
-  updateConsultation,
-} from '../api/consultationApi.js'
-import AppointmentDetailModal from './AppointmentDetailModal.jsx'
-import AppointmentModal from './AppointmentModal.jsx'
-import ConsultationDetailModal from './ConsultationDetailModal.jsx'
-import ConsultationModal from './ConsultationModal.jsx'
-import Icon from './Icon.jsx'
-import Pagination from './Pagination.jsx'
-import StatusBadge from './StatusBadge.jsx'
+  getMedecins,
+  getPatients,
+  modifierConsultation,
+  supprimerConsultation,
+} from '../api.js'
+import { dateCourte, estAVenir, formatDate } from '../dates.js'
+import { peut } from '../roles.js'
+import ConsultationForm from './ConsultationForm.jsx'
+import Modal from './Modal.jsx'
 
-const PAGE_SIZE = 6
-
-function Consultations({ currentUser, users, formattedDate }) {
-  const { notify, confirm } = usePopup()
-  const canManageConsultations = canManageRecords(currentUser)
-  const [initialAppointments] = useState(() => loadAppointmentsState())
+function Consultations({ utilisateur }) {
   const [consultations, setConsultations] = useState([])
   const [patients, setPatients] = useState([])
-  const [patientsError, setPatientsError] = useState('')
-  const [doctors, setDoctors] = useState([])
-  const [doctorsError, setDoctorsError] = useState('')
-  const [appointments, setAppointments] = useState(initialAppointments.appointments)
-  const [loadError, setLoadError] = useState('')
-  const [storageError, setStorageError] = useState(initialAppointments.error)
-  const [isLoading, setIsLoading] = useState(true)
-  const [reloadCount, setReloadCount] = useState(0)
-  const [deletingConsultationId, setDeletingConsultationId] = useState(null)
+  const [medecins, setMedecins] = useState([])
+  const [chargement, setChargement] = useState(true)
+  const [erreur, setErreur] = useState('')
+  const [message, setMessage] = useState('')
+  const [recherche, setRecherche] = useState('')
+  const [periode, setPeriode] = useState('toutes')
+  const [filtreDate, setFiltreDate] = useState('')
+  const [formulaireOuvert, setFormulaireOuvert] = useState(false)
+  const [consultationModifiee, setConsultationModifiee] = useState(null) // null = nouvelle
 
-  const [activeTab, setActiveTab] = useState('consultations')
-  const [patientFilter, setPatientFilter] = useState('')
-  const [dateFilter, setDateFilter] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [currentPage, setCurrentPage] = useState(1)
-
-  const [isConsultationFormOpen, setIsConsultationFormOpen] = useState(false)
-  const [editingConsultation, setEditingConsultation] = useState(null)
-  const [prefillAppointment, setPrefillAppointment] = useState(null)
-  const [viewingConsultation, setViewingConsultation] = useState(null)
-
-  const [isAppointmentFormOpen, setIsAppointmentFormOpen] = useState(false)
-  const [editingAppointment, setEditingAppointment] = useState(null)
-  const [viewingAppointment, setViewingAppointment] = useState(null)
-
+  // Les patients et les médecins servent aux listes du formulaire.
   useEffect(() => {
-    const controller = new AbortController()
-    Promise.allSettled([
-      getConsultations(controller.signal),
-      getPatients('', controller.signal),
-      getDoctors(controller.signal),
-    ]).then(([consultationResult, patientResult, doctorResult]) => {
-      if (controller.signal.aborted) return
-
-      const errors = []
-      if (consultationResult.status === 'fulfilled') {
-        setConsultations(consultationResult.value.map((record) => mapConsultationRecord(record)))
-      } else {
-        setConsultations([])
-        errors.push(`Consultations : ${consultationResult.reason.message}`)
-      }
-
-      if (patientResult.status === 'fulfilled') {
-        setPatientsError('')
-        setPatients(
-          patientResult.value.map((patient) => {
-            const name = [patient.Prenom, patient.Nom].filter(Boolean).join(' ')
-            return {
-              id: String(patient.Id_Patient),
-              nom: name,
-              initials: getInitials(name),
-              tone: getToneForId(patient.Id_Patient),
-              telephone: patient.Tel || '',
-              dossier: 'Fiche patient',
-            }
-          }),
-        )
-      } else {
-        setPatients([])
-        setPatientsError(patientResult.reason.message)
-        errors.push(`Patients : ${patientResult.reason.message}`)
-      }
-
-      if (doctorResult.status === 'fulfilled') {
-        setDoctors(doctorResult.value)
-        setDoctorsError('')
-      } else {
-        setDoctors([])
-        setDoctorsError(doctorResult.reason.message)
-        errors.push(`Médecins : ${doctorResult.reason.message}`)
-      }
-
-      setLoadError(errors.join(' · '))
-      setIsLoading(false)
-    })
-
-    return () => controller.abort()
-  }, [reloadCount])
-
-  const persistAppointments = (nextList) => {
-    setAppointments(nextList)
-    const ok = saveAppointments(nextList)
-    setStorageError(
-      ok ? '' : 'Impossible de sauvegarder les rendez-vous dans le stockage local.',
-    )
-  }
-
-  const handleReload = () => {
-    setIsLoading(true)
-    setLoadError('')
-    setReloadCount((count) => count + 1)
-    if (activeTab === 'appointments') {
-      const reloaded = loadAppointmentsState()
-      setAppointments(reloaded.appointments)
-      setStorageError(reloaded.error)
-      setIsLoading(false)
-    }
-  }
-
-  const appointmentDoctors = useMemo(() => buildDoctorsList(users), [users])
-  const appointmentPatients = useMemo(
-    () => buildPatientsList([], appointments),
-    [appointments],
-  )
-
-  const summary = useMemo(() => {
-    const confirmedAppointments = appointments.filter(
-      (item) => item.statut === 'Confirmé',
-    ).length
-    const pendingAppointments = appointments.filter(
-      (item) => item.statut === 'En attente',
-    ).length
-
-    return {
-      totalConsultations: consultations.length,
-      confirmedAppointments,
-      pendingAppointments,
-    }
-  }, [consultations, appointments])
-
-  const handleSwitchTab = (nextTab) => {
-    setActiveTab(nextTab)
-    setStatusFilter('all')
-    setCurrentPage(1)
-  }
-
-  const handleResetFilters = (showNotification = true) => {
-    setPatientFilter('')
-    setDateFilter('')
-    setStatusFilter('all')
-    setCurrentPage(1)
-    if (showNotification) {
-      notify({
-        tone: 'info',
-        icon: 'filtre',
-        title: 'Filtres réinitialisés',
-        message: 'Tous les éléments sont de nouveau affichés.',
-        record: false,
+    Promise.all([getConsultations(), getPatients(), getMedecins()])
+      .then(([listeConsultations, listePatients, listeMedecins]) => {
+        setConsultations(listeConsultations)
+        setPatients(listePatients)
+        setMedecins(listeMedecins)
       })
-    }
+      .catch((err) => setErreur(err.message))
+      .finally(() => setChargement(false))
+  }, [])
+
+  function ouvrirFormulaire(consultation) {
+    setConsultationModifiee(consultation)
+    setFormulaireOuvert(true)
+    setMessage('')
   }
 
-  const hasActiveFilters = Boolean(
-    patientFilter.trim() || dateFilter || statusFilter !== 'all',
-  )
-
-  const filteredConsultations = useMemo(() => {
-    return consultations
-      .filter((item) => {
-        if (
-          patientFilter.trim() &&
-          !matchesQueryFields([item.patientName], patientFilter)
-        ) {
-          return false
-        }
-        if (dateFilter && item.dateIso !== dateFilter) {
-          return false
-        }
-        return true
-      })
-      .sort((a, b) => String(b.dateIso).localeCompare(String(a.dateIso)))
-  }, [consultations, patientFilter, dateFilter])
-
-  const filteredAppointments = useMemo(() => {
-    return appointments
-      .filter((item) => {
-        if (
-          patientFilter.trim() &&
-          !matchesQueryFields([item.patientName], patientFilter)
-        ) {
-          return false
-        }
-        if (dateFilter && item.dateIso !== dateFilter) {
-          return false
-        }
-        if (statusFilter !== 'all' && item.statut !== statusFilter) {
-          return false
-        }
-        return true
-      })
-      .sort((a, b) => {
-        const dateCmp = String(b.dateIso).localeCompare(String(a.dateIso))
-        if (dateCmp !== 0) return dateCmp
-        return (parseTimeToMinutes(a.heure) ?? 0) - (parseTimeToMinutes(b.heure) ?? 0)
-      })
-  }, [appointments, patientFilter, dateFilter, statusFilter])
-
-  const activeItems =
-    activeTab === 'consultations' ? filteredConsultations : filteredAppointments
-  const totalPages = Math.max(1, Math.ceil(activeItems.length / PAGE_SIZE))
-  const safePage = Math.min(currentPage, totalPages)
-  const paginatedConsultations = filteredConsultations.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE,
-  )
-  const paginatedAppointments = filteredAppointments.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE,
-  )
-
-  const handleOpenCreateConsultation = (fromAppointment = null) => {
-    setEditingConsultation(null)
-    setPrefillAppointment(fromAppointment)
-    setViewingAppointment(null)
-    setIsConsultationFormOpen(true)
-  }
-
-  const handleOpenEditConsultation = (consultation) => {
-    if (!canManageConsultations) return
-    setViewingConsultation(null)
-    setPrefillAppointment(null)
-    setEditingConsultation(consultation)
-    setIsConsultationFormOpen(true)
-  }
-
-  const handleSaveConsultation = async (payload) => {
-    if (editingConsultation && !canManageConsultations) return
-    const apiPayload = toApiConsultationPayload(payload)
-    const patient = patients.find((item) => item.id === payload.patientId)
-    const savedRecord = editingConsultation
-      ? await updateConsultation(editingConsultation.id, apiPayload)
-      : await createConsultation(apiPayload)
-    const savedConsultation = mapConsultationRecord(savedRecord, patient)
-
-    if (editingConsultation) {
-      setConsultations((current) =>
-        current.map((item) =>
-          item.id === editingConsultation.id ? savedConsultation : item,
-        ),
-      )
-      notify({
-        tone: 'success',
-        title: 'Consultation mise à jour',
-        message: `La consultation #${editingConsultation.id} (${savedConsultation.patientName}) a été enregistrée.`,
-      })
+  async function enregistrer(donnees) {
+    // L'API ne renvoie pas le nom du patient après un ajout/une modification : on l'ajoute.
+    const patient = patients.find((p) => p.Id_Patient === donnees.Id_Patient)
+    if (consultationModifiee) {
+      const reponse = await modifierConsultation(consultationModifiee.no_Consultation, donnees)
+      const miseAJour = { ...reponse, Nom: patient?.Nom, Prenom: patient?.Prenom }
+      setConsultations(consultations.map((c) => (c.no_Consultation === miseAJour.no_Consultation ? miseAJour : c)))
+      setMessage('Consultation modifiée avec succès.')
     } else {
-      setConsultations((current) => [savedConsultation, ...current])
-      if (prefillAppointment && canManageConsultations) {
-        persistAppointments(
-          appointments.map((appointment) =>
-            appointment.id === prefillAppointment.id
-              ? { ...appointment, statut: 'Terminé' }
-              : appointment,
-          ),
-        )
-      }
-
-      notify({
-        tone: 'success',
-        title: 'Consultation enregistrée',
-        message: `La consultation #${savedConsultation.id} pour ${savedConsultation.patientName} a été ajoutée.`,
-      })
+      const reponse = await ajouterConsultation(donnees)
+      const nouvelle = { ...reponse, Nom: patient?.Nom, Prenom: patient?.Prenom }
+      setConsultations([nouvelle, ...consultations])
+      setMessage(estAVenir(nouvelle) ? 'Rendez-vous planifié avec succès.' : 'Consultation enregistrée avec succès.')
     }
-
-    setIsConsultationFormOpen(false)
-    setEditingConsultation(null)
-    setPrefillAppointment(null)
-    setActiveTab('consultations')
-    setCurrentPage(1)
+    setErreur('')
+    setFormulaireOuvert(false)
   }
 
-  const handleRequestDeleteConsultation = async (consultation) => {
-    if (!canManageConsultations) return
-    const confirmed = await confirm({
-      eyebrow: 'Confirmation de suppression',
-      title: 'Supprimer cette consultation ?',
-      message:
-        'Cette action est irréversible. Une prescription liée peut empêcher la suppression; aucune prescription ne sera supprimée automatiquement.',
-      details: `Consultation #${consultation.id} · ${consultation.patientName}`,
-      confirmLabel: 'Supprimer définitivement',
-      cancelLabel: 'Annuler',
-      tone: 'danger',
-      icon: 'supprimer',
-    })
-    if (!confirmed) return
-
-    setDeletingConsultationId(consultation.id)
+  async function supprimer(consultation) {
+    if (!window.confirm(`Supprimer la consultation n°${consultation.no_Consultation} ?`)) return
     try {
-      await deleteConsultation(consultation.id)
-      setConsultations((current) =>
-        current.filter((item) => item.id !== consultation.id),
-      )
-      if (viewingConsultation?.id === consultation.id) {
-        setViewingConsultation(null)
-      }
-      notify({
-        tone: 'success',
-        icon: 'supprimer',
-        title: 'Consultation supprimée',
-        message: `La consultation #${consultation.id} (${consultation.patientName}) a été supprimée.`,
-      })
-    } catch (error) {
-      setLoadError(error.message)
-      notify({
-        tone: 'error',
-        title: 'Suppression impossible',
-        message: error.status === 500
-          ? 'Le serveur a refusé la suppression. Une prescription peut être liée à cette consultation.'
-          : error.message,
-      })
-    } finally {
-      setDeletingConsultationId(null)
+      await supprimerConsultation(consultation.no_Consultation)
+      setConsultations(consultations.filter((c) => c.no_Consultation !== consultation.no_Consultation))
+      setMessage('Consultation supprimée.')
+      setErreur('')
+    } catch (err) {
+      setMessage('')
+      setErreur(`${err.message} Si cette consultation a des prescriptions, supprimez-les d’abord.`)
     }
   }
 
-  const handleOpenCreateAppointment = () => {
-    setEditingAppointment(null)
-    setIsAppointmentFormOpen(true)
-  }
-
-  const handleOpenEditAppointment = (appointment) => {
-    if (!canManageConsultations) return
-    setViewingAppointment(null)
-    setEditingAppointment(appointment)
-    setIsAppointmentFormOpen(true)
-  }
-
-  const handleSaveAppointment = (payload) => {
-    if (editingAppointment && !canManageConsultations) return
-    if (payload.statut !== 'Annulé') {
-      const conflicts = findAppointmentConflicts(
-        appointments,
-        payload,
-        editingAppointment?.id,
-      )
-      if (conflicts.doctorConflict || conflicts.patientConflict) {
-        notify({
-          tone: 'error',
-          title: 'Conflit de réservation',
-          message: 'Un autre rendez-vous actif occupe déjà ce créneau horaire.',
-          record: false,
-        })
-        return
-      }
-    }
-
-    const normalizedPayload = {
-      ...payload,
-      initials: payload.initials || getInitials(payload.patientName),
-      tone: payload.tone || getToneForId(payload.patientId),
-    }
-
-    if (editingAppointment) {
-      const next = appointments.map((item) =>
-        item.id === editingAppointment.id ? { ...item, ...normalizedPayload } : item,
-      )
-      persistAppointments(next)
-      notify({
-        tone: 'success',
-        title: 'Rendez-vous mis à jour',
-        message: `Le rendez-vous ${editingAppointment.id} (${normalizedPayload.patientName}) a été modifié.`,
-      })
-    } else {
-      const created = {
-        id: generateAppointmentId(appointments),
-        ...normalizedPayload,
-      }
-      persistAppointments([created, ...appointments])
-      notify({
-        tone: 'success',
-        title: 'Rendez-vous planifié',
-        message: `Le rendez-vous ${created.id} pour ${created.patientName} a été enregistré.`,
-      })
-    }
-
-    setIsAppointmentFormOpen(false)
-    setEditingAppointment(null)
-    setActiveTab('appointments')
-    setCurrentPage(1)
-  }
-
-  const handleConfirmAppointment = (appointment) => {
-    if (!canManageConsultations) return
-    const conflicts = findAppointmentConflicts(
-      appointments,
-      { ...appointment, statut: 'Confirmé' },
-      appointment.id,
-    )
-    if (conflicts.doctorConflict || conflicts.patientConflict) {
-      notify({
-        tone: 'error',
-        title: 'Impossible de confirmer',
-        message: 'Un conflit horaire empêche la confirmation de ce rendez-vous.',
-      })
-      return
-    }
-
-    const updated = { ...appointment, statut: 'Confirmé' }
-    persistAppointments(
-      appointments.map((item) => (item.id === appointment.id ? updated : item)),
-    )
-    if (viewingAppointment?.id === appointment.id) {
-      setViewingAppointment(updated)
-    }
-    notify({
-      tone: 'success',
-      title: 'Rendez-vous confirmé',
-      message: `Le rendez-vous ${appointment.id} (${appointment.patientName}) est confirmé.`,
-    })
-  }
-
-  const handleRequestCancelAppointment = async (appointment) => {
-    if (!canManageConsultations) return
-    const confirmed = await confirm({
-      eyebrow: 'Annulation de rendez-vous',
-      title: 'Annuler ce rendez-vous ?',
-      message:
-        'Le créneau sera libéré dans l’agenda du médecin et le statut passera à « Annulé ».',
-      details: `${appointment.id} · ${appointment.patientName} · ${formatDateTimeLabel(
-        appointment.dateIso,
-        appointment.heure,
-      )}`,
-      confirmLabel: 'Confirmer l’annulation',
-      cancelLabel: 'Conserver le RDV',
-      tone: 'warning',
-      icon: 'alerte',
-    })
-    if (!confirmed) return
-
-    const updated = { ...appointment, statut: 'Annulé' }
-    persistAppointments(
-      appointments.map((item) => (item.id === appointment.id ? updated : item)),
-    )
-    if (viewingAppointment?.id === appointment.id) {
-      setViewingAppointment(updated)
-    }
-    notify({
-      tone: 'warning',
-      icon: 'annuler',
-      title: 'Rendez-vous annulé',
-      message: `Le rendez-vous ${appointment.id} (${appointment.patientName}) a été annulé.`,
-    })
-  }
-
-  const handleRequestDeleteAppointment = async (appointment) => {
-    if (!canManageConsultations) return
-    const confirmed = await confirm({
-      eyebrow: 'Confirmation de suppression',
-      title: 'Supprimer ce rendez-vous ?',
-      message:
-        'Cette action est irréversible. Le rendez-vous sera définitivement retiré de la liste.',
-      details: `${appointment.id} · ${appointment.patientName} · ${appointment.motif}`,
-      confirmLabel: 'Supprimer définitivement',
-      cancelLabel: 'Annuler',
-      tone: 'danger',
-      icon: 'supprimer',
-    })
-    if (!confirmed) return
-
-    persistAppointments(appointments.filter((item) => item.id !== appointment.id))
-    if (viewingAppointment?.id === appointment.id) {
-      setViewingAppointment(null)
-    }
-    notify({
-      tone: 'warning',
-      icon: 'supprimer',
-      title: 'Rendez-vous supprimé',
-      message: `Le rendez-vous ${appointment.id} (${appointment.patientName}) a été supprimé.`,
-    })
-  }
-
-  const activeCount = activeItems.length
-  const totalCount =
-    activeTab === 'consultations' ? consultations.length : appointments.length
-  const activeError = activeTab === 'consultations' ? loadError : storageError
+  // Filtres : texte (patient, médecin, diagnostic), période et date exacte.
+  const texte = recherche.trim().toLowerCase()
+  const consultationsAffichees = consultations.filter((c) => {
+    const infos = `${c.Prenom} ${c.Nom} ${c.Nom_Prenom_medecin} ${c.Diagnostique ?? ''}`.toLowerCase()
+    let bonnePeriode = true
+    if (periode === 'avenir') bonnePeriode = estAVenir(c)
+    if (periode === 'passees') bonnePeriode = !estAVenir(c)
+    const bonneDate = filtreDate === '' || dateCourte(c.Date_Consultation) === filtreDate
+    return infos.includes(texte) && bonnePeriode && bonneDate
+  })
+  const nombreRendezVous = consultations.filter(estAVenir).length
+  // Seuls l'administrateur et les médecins modifient ; seul l'administrateur supprime.
+  const peutModifier = peut(utilisateur, 'actesMedicaux')
+  const peutSupprimer = peut(utilisateur, 'supprimer')
 
   return (
-    <>
-      <div className="page-heading">
+    <section>
+      <header className="entete-page">
         <div>
-          <div className="date-line">
-            <span className="date-indicator" />
-            {formattedDate}
-          </div>
-          <h1>Consultations & Rendez-vous</h1>
-          <p className="page-subtitle">
-            Consultations synchronisées avec la base et rendez-vous gérés localement.
+          <h1>Consultations & rendez-vous</h1>
+          <p className="texte-discret">
+            {consultations.length} consultation(s) dont {nombreRendezVous} rendez-vous à venir
           </p>
         </div>
-
-        <div className="module-heading-actions">
-          <button
-            className={`btn ${activeTab === 'appointments' ? 'btn-primary' : 'btn-secondary'}`}
-            type="button"
-            onClick={handleOpenCreateAppointment}
-          >
-            <Icon name="plus" size={16} />
-            Nouveau rendez-vous
-          </button>
-          <button
-            className={`btn ${activeTab === 'consultations' ? 'btn-primary' : 'btn-secondary'}`}
-            type="button"
-            onClick={() => handleOpenCreateConsultation(null)}
-            disabled={isLoading}
-          >
-            <Icon name="plus" size={16} />
-            Nouvelle consultation
-          </button>
-        </div>
-      </div>
-
-      <div className="summary-bar" aria-label="Synthèse consultations et rendez-vous">
-        <button
-          type="button"
-          className="summary-metric summary-metric-clickable"
-          onClick={() => handleSwitchTab('consultations')}
-        >
-          <strong>{summary.totalConsultations}</strong>
-          <span>consultations enregistrées</span>
+        <button className="btn btn-principal" type="button" onClick={() => ouvrirFormulaire(null)}>
+          + Nouvelle consultation / RDV
         </button>
-        <button
-          type="button"
-          className="summary-metric summary-metric-clickable"
-          onClick={() => handleSwitchTab('appointments')}
-        >
-          <strong>{summary.confirmedAppointments}</strong>
-          <span>RDV confirmés</span>
-        </button>
-        <div className="summary-metric">
-          <strong>{summary.pendingAppointments}</strong>
-          <span>RDV en attente</span>
-        </div>
+      </header>
+
+      {message && <p className="alerte alerte-succes">{message}</p>}
+      {erreur && <p className="alerte alerte-erreur">{erreur}</p>}
+
+      <div className="filtres">
+        <input
+          type="search"
+          placeholder="Rechercher un patient, un médecin, un diagnostic…"
+          value={recherche}
+          onChange={(e) => setRecherche(e.target.value)}
+        />
+        <select value={periode} onChange={(e) => setPeriode(e.target.value)}>
+          <option value="toutes">Toutes les dates</option>
+          <option value="avenir">Rendez-vous à venir</option>
+          <option value="passees">Consultations passées</option>
+        </select>
+        <input type="date" value={filtreDate} onChange={(e) => setFiltreDate(e.target.value)} />
       </div>
 
-      {activeError && (
-        <div className="module-error-banner" role="alert">
-          <div className="module-error-banner-text">
-            <Icon name="alerte" size={16} />
-            <span>{activeError}</span>
-          </div>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={handleReload}>
-            Réessayer
-          </button>
-        </div>
-      )}
-
-      <div>
-        <div className="module-tabs" role="tablist" aria-label="Vues du module">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'consultations'}
-            className={`module-tab${activeTab === 'consultations' ? ' is-active' : ''}`}
-            onClick={() => handleSwitchTab('consultations')}
-          >
-            <Icon name="stethoscope" size={16} />
-            <span>Consultations</span>
-            <span className="module-tab-count">{consultations.length}</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'appointments'}
-            className={`module-tab${activeTab === 'appointments' ? ' is-active' : ''}`}
-            onClick={() => handleSwitchTab('appointments')}
-          >
-            <Icon name="consultations" size={16} />
-            <span>Rendez-vous</span>
-            <span className="module-tab-count">{appointments.length}</span>
-          </button>
-        </div>
-      </div>
-
-      <section className="panel panel-flush" aria-labelledby="module-panel-title">
-        <div className="panel-header">
-          <div>
-            <div className="eyebrow">
-              {activeTab === 'consultations'
-                ? 'Suivi des consultations'
-                : 'Agenda des rendez-vous'}
-            </div>
-            <h2 id="module-panel-title">
-              {activeTab === 'consultations'
-                ? 'Liste des consultations'
-                : 'Liste des rendez-vous'}
-            </h2>
-          </div>
-
-          <div className="filters-toolbar">
-            <label className="filter-search-wrap">
-              <Icon name="recherche" size={16} />
-              <input
-                type="text"
-                value={patientFilter}
-                onChange={(event) => {
-                  setPatientFilter(event.target.value)
-                  setCurrentPage(1)
-                }}
-                placeholder="Nom ou prénom du patient..."
-                aria-label="Rechercher par nom ou prénom du patient"
-              />
-              {patientFilter && (
-                <button
-                  className="input-clear-btn"
-                  type="button"
-                  aria-label="Effacer la recherche patient"
-                  onClick={() => {
-                    setPatientFilter('')
-                    setCurrentPage(1)
-                  }}
-                >
-                  <Icon name="fermer" size={13} />
-                </button>
-              )}
-            </label>
-
-            <label className="filter-date-wrap">
-              <Icon name="consultations" size={16} />
-              <input
-                type="date"
-                aria-label="Filtrer par date"
-                value={dateFilter}
-                onChange={(event) => {
-                  setDateFilter(event.target.value)
-                  setCurrentPage(1)
-                }}
-              />
-              {dateFilter && (
-                <button
-                  className="input-clear-btn"
-                  type="button"
-                  aria-label="Effacer le filtre date"
-                  onClick={() => {
-                    setDateFilter('')
-                    setCurrentPage(1)
-                  }}
-                >
-                  <Icon name="fermer" size={13} />
-                </button>
-              )}
-            </label>
-
-            {activeTab === 'appointments' && (
-              <label className="filter-select-wrap">
-                <Icon name="filtre" size={16} />
-                <select
-                  aria-label="Filtrer par statut"
-                  value={statusFilter}
-                  onChange={(event) => {
-                    setStatusFilter(event.target.value)
-                    setCurrentPage(1)
-                  }}
-                >
-                  <option value="all">Tous les statuts</option>
-                  {APPOINTMENT_STATUSES.map((status) => (
-                    <option key={status} value={status}>
-                      {status}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            <button
-              className="text-button"
-              type="button"
-              disabled={!hasActiveFilters}
-              onClick={() => handleResetFilters(true)}
-            >
-              Réinitialiser
-            </button>
-          </div>
-        </div>
-
-        {isLoading ? (
-          <div className="module-loading-state" role="status" aria-live="polite">
-            <div className="loading-row-skeleton" />
-            <div className="loading-row-skeleton" />
-            <div className="loading-row-skeleton" />
-          </div>
-        ) : activeTab === 'consultations' ? (
-          <div className="table-scroll">
-            <table className="sih-table">
-              <thead>
-                <tr>
-                  <th scope="col">Patient</th>
-                  <th scope="col">Médecin</th>
-                  <th scope="col">Diagnostic</th>
-                  <th scope="col">Date</th>
-                  <th scope="col" className="actions-col">
-                    Actions
-                  </th>
+      <div className="carte">
+        {chargement && <p className="vide">Chargement…</p>}
+        {!chargement && !erreur && consultationsAffichees.length === 0 && <p className="vide">Aucune consultation trouvée.</p>}
+        {consultationsAffichees.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th>N°</th>
+                <th>Date</th>
+                <th>Patient</th>
+                <th>Médecin</th>
+                <th>Poids / Taille</th>
+                <th>Diagnostic</th>
+                {(peutModifier || peutSupprimer) && <th className="actions">Actions</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {consultationsAffichees.map((c) => (
+                <tr key={c.no_Consultation}>
+                  <td>#{c.no_Consultation}</td>
+                  <td>
+                    {formatDate(c.Date_Consultation)}
+                    {estAVenir(c) && <span className="badge badge-info">Rendez-vous</span>}
+                  </td>
+                  <td>
+                    <strong>{c.Prenom ? `${c.Prenom} ${c.Nom}` : `Patient #${c.Id_Patient}`}</strong>
+                  </td>
+                  <td>{c.Nom_Prenom_medecin}</td>
+                  <td>
+                    {c.Poids ? `${c.Poids} kg` : '—'} / {c.Taille_cm ? `${c.Taille_cm} cm` : '—'}
+                  </td>
+                  <td>{c.Diagnostique || '—'}</td>
+                  {(peutModifier || peutSupprimer) && (
+                    <td className="actions">
+                      {peutModifier && (
+                        <button className="btn-lien" type="button" onClick={() => ouvrirFormulaire(c)}>
+                          Modifier
+                        </button>
+                      )}
+                      {peutSupprimer && (
+                        <button className="btn-lien danger" type="button" onClick={() => supprimer(c)}>
+                          Supprimer
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
-              </thead>
-              <tbody>
-                {paginatedConsultations.map((consultation) => (
-                    <tr key={consultation.id}>
-                      <td>
-                        <div className="patient-cell">
-                          <span className="patient-avatar">
-                            {consultation.initials || getInitials(consultation.patientName)}
-                          </span>
-                          <span className="patient-info">
-                            <strong>{consultation.patientName}</strong>
-                            <small>
-                              Patient #{consultation.patientId} · Consultation #{consultation.id}
-                            </small>
-                          </span>
-                        </div>
-                      </td>
-                      <td>{consultation.doctor}</td>
-                      <td className="table-cell-wrap">
-                        <span
-                          className="cell-primary"
-                          title={consultation.diagnostic}
-                        >
-                          {consultation.diagnostic || 'Non renseigné'}
-                        </span>
-                      </td>
-                      <td className="appointment-date">
-                        {formatDateTimeLabel(consultation.dateIso)}
-                      </td>
-                      <td className="actions-col">
-                        <div className="row-actions">
-                          <button
-                            className="row-action-btn"
-                            type="button"
-                            title="Consulter les détails"
-                            aria-label={`Consulter ${consultation.id}`}
-                            onClick={() => setViewingConsultation(consultation)}
-                          >
-                            <Icon name="oeil" size={16} />
-                          </button>
-                          {canManageConsultations && (
-                            <>
-                              <button
-                                className="row-action-btn"
-                                type="button"
-                                title="Modifier la consultation"
-                                aria-label={`Modifier ${consultation.id}`}
-                                onClick={() => handleOpenEditConsultation(consultation)}
-                              >
-                                <Icon name="editer" size={16} />
-                              </button>
-                              <button
-                                className="row-action-btn is-danger"
-                                type="button"
-                                title="Supprimer la consultation"
-                                aria-label={`Supprimer la consultation ${consultation.id}`}
-                                disabled={deletingConsultationId === consultation.id}
-                                onClick={() => handleRequestDeleteConsultation(consultation)}
-                              >
-                                <Icon name="supprimer" size={16} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                ))}
-              </tbody>
-            </table>
-
-            {filteredConsultations.length === 0 && (
-              <div className="empty-state-box">
-                <p>
-                  {hasActiveFilters
-                    ? 'Aucune consultation ne correspond aux filtres sélectionnés.'
-                    : 'Aucune consultation enregistrée pour le moment.'}
-                </p>
-                {hasActiveFilters ? (
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    type="button"
-                    onClick={() => handleResetFilters(false)}
-                  >
-                    Réinitialiser les filtres
-                  </button>
-                ) : (
-                  <button
-                    className="btn btn-primary btn-sm"
-                    type="button"
-                    onClick={() => handleOpenCreateConsultation(null)}
-                  >
-                    <Icon name="plus" size={15} />
-                    Nouvelle consultation
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="table-scroll">
-            <table className="sih-table">
-              <thead>
-                <tr>
-                  <th scope="col">Patient</th>
-                  <th scope="col">Médecin</th>
-                  <th scope="col">Motif & durée</th>
-                  <th scope="col">Date & créneau</th>
-                  <th scope="col">Statut</th>
-                  <th scope="col" className="actions-col">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {paginatedAppointments.map((appointment) => {
-                  const canConfirm = appointment.statut === 'En attente'
-                  const canCancel =
-                    appointment.statut !== 'Annulé' && appointment.statut !== 'Terminé'
-                  const canCreateConsultation =
-                    appointment.statut !== 'Annulé' && appointment.statut !== 'Terminé'
-                  return (
-                    <tr key={appointment.id}>
-                      <td>
-                        <div className="patient-cell">
-                          <span className="patient-avatar">
-                            {appointment.initials || getInitials(appointment.patientName)}
-                          </span>
-                          <span className="patient-info">
-                            <strong>{appointment.patientName}</strong>
-                            <small>
-                              {appointment.patientId} · {appointment.id}
-                            </small>
-                          </span>
-                        </div>
-                      </td>
-                      <td>{appointment.doctor}</td>
-                      <td className="table-cell-wrap">
-                        <div className="cell-primary">{appointment.motif}</div>
-                        <span className="cell-secondary">
-                          Durée : {appointment.duree || 30} min
-                          {appointment.notes ? ` · ${appointment.notes}` : ''}
-                        </span>
-                      </td>
-                      <td className="appointment-date">
-                        {formatDateTimeLabel(appointment.dateIso, appointment.heure)} –{' '}
-                        {formatEndTime(appointment.heure, appointment.duree)}
-                      </td>
-                      <td>
-                        <StatusBadge label={appointment.statut} />
-                      </td>
-                      <td className="actions-col">
-                        <div className="row-actions">
-                          <button
-                            className="row-action-btn"
-                            type="button"
-                            title="Consulter les détails"
-                            aria-label={`Consulter ${appointment.id}`}
-                            onClick={() => setViewingAppointment(appointment)}
-                          >
-                            <Icon name="oeil" size={16} />
-                          </button>
-                          {canManageConsultations && canConfirm && (
-                            <button
-                              className="row-action-btn"
-                              type="button"
-                              title="Confirmer le rendez-vous"
-                              aria-label={`Confirmer ${appointment.id}`}
-                              onClick={() => handleConfirmAppointment(appointment)}
-                            >
-                              <Icon name="valider" size={16} />
-                            </button>
-                          )}
-                          {canCreateConsultation && (
-                            <button
-                              className="row-action-btn"
-                              type="button"
-                              title="Préremplir une nouvelle consultation"
-                              aria-label={`Créer une consultation depuis ${appointment.id}`}
-                              onClick={() => handleOpenCreateConsultation(appointment)}
-                            >
-                              <Icon name="plus" size={16} />
-                            </button>
-                          )}
-                          {canManageConsultations && (
-                            <button
-                              className="row-action-btn"
-                              type="button"
-                              title="Modifier le rendez-vous"
-                              aria-label={`Modifier ${appointment.id}`}
-                              onClick={() => handleOpenEditAppointment(appointment)}
-                            >
-                              <Icon name="editer" size={16} />
-                            </button>
-                          )}
-                          {canManageConsultations && canCancel && (
-                            <button
-                              className="row-action-btn is-danger"
-                              type="button"
-                              title="Annuler le rendez-vous"
-                              aria-label={`Annuler ${appointment.id}`}
-                              onClick={() => handleRequestCancelAppointment(appointment)}
-                            >
-                              <Icon name="annuler" size={16} />
-                            </button>
-                          )}
-                          {canManageConsultations && (
-                            <button
-                              className="row-action-btn is-danger"
-                              type="button"
-                              title="Supprimer le rendez-vous"
-                              aria-label={`Supprimer ${appointment.id}`}
-                              onClick={() => handleRequestDeleteAppointment(appointment)}
-                            >
-                              <Icon name="supprimer" size={16} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-
-            {filteredAppointments.length === 0 && (
-              <div className="empty-state-box">
-                <p>
-                  {hasActiveFilters
-                    ? 'Aucun rendez-vous ne correspond aux filtres sélectionnés.'
-                    : 'Aucun rendez-vous enregistré pour le moment.'}
-                </p>
-                {hasActiveFilters ? (
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    type="button"
-                    onClick={() => handleResetFilters(false)}
-                  >
-                    Réinitialiser les filtres
-                  </button>
-                ) : (
-                  <button
-                    className="btn btn-primary btn-sm"
-                    type="button"
-                    onClick={handleOpenCreateAppointment}
-                  >
-                    <Icon name="plus" size={15} />
-                    Nouveau rendez-vous
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+              ))}
+            </tbody>
+          </table>
         )}
+      </div>
 
-        <div className="table-footer">
-          <span>
-            {activeCount}{' '}
-            {activeTab === 'consultations'
-              ? `consultation${activeCount > 1 ? 's' : ''}`
-              : 'rendez-vous'}
-            {hasActiveFilters ? ` sur ${totalCount}` : ''}
-            {activeTab === 'appointments' ? ' · Prévention des conflits active' : ' · Données de la base'}
-          </span>
-          <Pagination
-            currentPage={safePage}
-            totalPages={totalPages}
-            onPageChange={setCurrentPage}
+      {formulaireOuvert && (
+        <Modal
+          titre={consultationModifiee ? 'Modifier la consultation' : 'Nouvelle consultation / rendez-vous'}
+          onFermer={() => setFormulaireOuvert(false)}
+        >
+          <ConsultationForm
+            consultation={consultationModifiee}
+            patients={patients}
+            medecins={medecins}
+            utilisateur={utilisateur}
+            onEnregistrer={enregistrer}
+            onAnnuler={() => setFormulaireOuvert(false)}
           />
-        </div>
-      </section>
-
-      {isConsultationFormOpen && (
-        <ConsultationModal
-          consultation={editingConsultation}
-          prefillAppointment={prefillAppointment}
-          patients={patients}
-          patientsError={patientsError}
-          doctors={doctors}
-          doctorsError={doctorsError}
-          doctorsLoading={isLoading}
-          onSave={handleSaveConsultation}
-          onClose={() => {
-            setIsConsultationFormOpen(false)
-            setEditingConsultation(null)
-            setPrefillAppointment(null)
-          }}
-        />
+        </Modal>
       )}
-
-      {viewingConsultation && (
-        <ConsultationDetailModal
-          consultation={viewingConsultation}
-          onEdit={canManageConsultations ? handleOpenEditConsultation : undefined}
-          onDelete={canManageConsultations ? handleRequestDeleteConsultation : undefined}
-          isDeleting={deletingConsultationId === viewingConsultation.id}
-          onClose={() => setViewingConsultation(null)}
-        />
-      )}
-
-      {isAppointmentFormOpen && (
-        <AppointmentModal
-          appointment={editingAppointment}
-          appointments={appointments}
-          patients={appointmentPatients}
-          doctors={appointmentDoctors}
-          canManageAppointment={canManageConsultations}
-          onSave={handleSaveAppointment}
-          onClose={() => {
-            setIsAppointmentFormOpen(false)
-            setEditingAppointment(null)
-          }}
-        />
-      )}
-
-      {viewingAppointment && (
-        <AppointmentDetailModal
-          appointment={viewingAppointment}
-          onCreateConsultation={handleOpenCreateConsultation}
-          onConfirmAppointment={
-            canManageConsultations ? handleConfirmAppointment : undefined
-          }
-          onCancelAppointment={
-            canManageConsultations ? handleRequestCancelAppointment : undefined
-          }
-          onEdit={canManageConsultations ? handleOpenEditAppointment : undefined}
-          onDelete={canManageConsultations ? handleRequestDeleteAppointment : undefined}
-          onClose={() => setViewingAppointment(null)}
-        />
-      )}
-    </>
+    </section>
   )
 }
 
